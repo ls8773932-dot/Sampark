@@ -51,7 +51,8 @@
       "@config-plugins/react-native-webrtc",
       "@config-plugins/react-native-callkeep",
       "./plugins/withCallKeepMicrophone",
-      "./plugins/withSamparkFcmCallService"
+      "./plugins/withSamparkFcmCallService",
+      "./plugins/withSamparkVoipPush"
     ],
     "extra": {
       "eas": {
