@@ -92,6 +92,15 @@ export async function getCallInvitationByCallId(callId: string, recipientId: str
     .maybeSingle();
 }
 
+export async function hasActiveCallInvitations(callId: string) {
+  const { data, error } = await supabase.from("call_invitations")
+    .select("id")
+    .eq("call_id", callId)
+    .in("status", ["ringing", "accepted"])
+    .limit(1);
+  return { active: !!data?.length, error };
+}
+
 
 export type CallHistoryRow = {
   call_id: string;
