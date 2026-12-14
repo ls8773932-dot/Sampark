@@ -1,29 +1,36 @@
 # Sampark
 
-Sampark is a cross-platform messaging app starter for Android and iOS, built with React Native and Expo.
+Sampark is a cross-platform messaging app starter for Android and iOS, built with React Native, Expo, TypeScript, and Supabase.
 
-## Planned features
-- One-to-one and group messaging
-- Photo, video, and document sharing
-- Voice and video calling
-- Status updates
-- Communities and channels
-- End-to-end encrypted conversations
-- Indian-language interface support
-- Optional AI assistant
+## Implemented foundation
+- Expo app shell for Android and iOS
+- Email/password registration and sign-in UI
+- Supabase Auth client with persisted sessions
+- Initial PostgreSQL schema for profiles, conversations, members, and messages
+- Row Level Security policies for core chat tables
 
-## Getting started
-1. Install Node.js (LTS) and the Expo Go app on your phone.
-2. Run `npm install`.
-3. Run `npx expo start`.
-4. Scan the QR code with Expo Go.
+## Local setup
+1. Install Node.js LTS.
+2. Install dependencies with `npm install`.
+3. Create a Supabase project.
+4. In the Supabase SQL Editor, run the contents of `supabase/schema.sql`.
+5. Copy `.env.example` to `.env`.
+6. Set `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY` to your Supabase project URL and publishable/anon key.
+7. Start the app with `npx expo start`.
+8. Open it with Expo Go or a development build.
 
-## Current status
-This repository contains the initial app shell only. Messaging, authentication, storage, calls, notifications, and encryption still need backend services and implementation. Do not use this starter to store real private conversations until security features have been implemented and reviewed.
+## Important security notes
+- Never put a Supabase service-role key in the mobile app or commit it to GitHub.
+- The mobile app may contain only the project's publishable/anon key; access is controlled by Row Level Security.
+- The included schema is an initial development baseline, not a production security certification.
+- End-to-end encryption, media upload validation, abuse reporting, blocking, rate limits, push notifications, and secure voice/video calling are not implemented yet.
+- Do not use this starter for sensitive real-world conversations until the security model has been independently reviewed.
 
-## Suggested next milestones
-1. Add authentication and user profiles.
-2. Connect a backend (for example, Supabase) for chat metadata and media storage.
-3. Implement real-time one-to-one and group chat.
-4. Add audited end-to-end encryption.
-5. Add push notifications and calling.
+## Next milestones
+1. Contact discovery and user search.
+2. Create direct and group conversations.
+3. Real-time message list and send flow.
+4. Image, video, and document uploads.
+5. Push notifications.
+6. Audited end-to-end encryption and voice/video calling.
+7. Hindi and other Indian-language localization.
