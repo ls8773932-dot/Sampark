@@ -4,8 +4,10 @@ import {
   Community, CommunityPost, createCommunity, joinCommunity, leaveCommunity,
   isCommunityMember, listCommunities, listCommunityPosts, publishCommunityPost,
 } from "../lib/communities";
+import { translate, type LanguageCode } from "../lib/i18n";
 
-export default function CommunitiesScreen({ userId }: { userId: string }) {
+export default function CommunitiesScreen({ userId, language = "en" }: { userId: string; language?: LanguageCode }) {
+  const t = (key: Parameters<typeof translate>[1]) => translate(language, key);
   const [communities, setCommunities] = useState<Community[]>([]);
   const [joined, setJoined] = useState<string[]>([]);
   const [selected, setSelected] = useState<Community | null>(null);
@@ -122,56 +124,56 @@ export default function CommunitiesScreen({ userId }: { userId: string }) {
     return (
       <View style={styles.screen}>
         <View style={styles.detailHeader}>
-          <Pressable onPress={() => setSelected(null)}><Text style={styles.back}>‹ Communities</Text></Pressable>
+          <Pressable onPress={() => setSelected(null)}><Text style={styles.back}>{t("back")}</Text></Pressable>
           <Text style={styles.title}>{selected.name}</Text>
           <Text style={styles.description}>{selected.description || "A Sampark public community."}</Text>
-          <Text style={styles.meta}>{selected.member_count ?? 0} members</Text>
+          <Text style={styles.meta}>{selected.member_count ?? 0} {t("members")}</Text>
           <Pressable disabled={working || selected.owner_id === userId} onPress={isMember ? handleLeave : handleJoin} style={[styles.action, (working || selected.owner_id === userId) && styles.disabled]}>
-            <Text style={styles.actionText}>{working ? "Please wait…" : selected.owner_id === userId ? "Community owner" : isMember ? "Leave community" : "Join community"}</Text>
+            <Text style={styles.actionText}>{working ? "Please wait…" : selected.owner_id === userId ? t("owner") : isMember ? t("leave") : t("join")}</Text>
           </Pressable>
         </View>
         {isMember ? (
           <>
             <View style={styles.composer}>
-              <TextInput value={draft} onChangeText={setDraft} placeholder="Share an update with members…" placeholderTextColor="#8993A4" style={styles.input} multiline maxLength={1000} />
-              <Pressable disabled={working || !draft.trim()} onPress={handlePublish} style={styles.send}><Text style={styles.sendText}>Post</Text></Pressable>
+              <TextInput value={draft} onChangeText={setDraft} placeholder={t("shareUpdate")} placeholderTextColor="#8993A4" style={styles.input} multiline maxLength={1000} />
+              <Pressable disabled={working || !draft.trim()} onPress={handlePublish} style={styles.send}><Text style={styles.sendText}>{t("post")}</Text></Pressable>
             </View>
             <ScrollView contentContainerStyle={styles.list}>
               {posts.map((post) => <View key={post.id} style={styles.post}>
                 <Text style={styles.postBody}>{post.body}</Text>
-                <Text style={styles.postMeta}>{post.author_id === userId ? "You" : "Community member"} · {new Date(post.created_at).toLocaleString()}</Text>
+                <Text style={styles.postMeta}>{post.author_id === userId ? t("you") : t("communityMember")} · {new Date(post.created_at).toLocaleString()}</Text>
               </View>)}
-              {posts.length === 0 ? <Text style={styles.empty}>No posts yet. Start the conversation.</Text> : null}
+              {posts.length === 0 ? <Text style={styles.empty}>{t("noPosts")}</Text> : null}
             </ScrollView>
           </>
-        ) : <Text style={styles.empty}>Join this community to read and publish posts.</Text>}
+        ) : <Text style={styles.empty}>{t("joinToRead")}</Text>}
       </View>
     );
   }
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.list}>
-      <Text style={styles.title}>Communities</Text>
-      <Text style={styles.description}>Find people around shared interests and take part in group discussions.</Text>
+      <Text style={styles.title}>{t("communities")}</Text>
+      <Text style={styles.description}>{t("communityDescription")}</Text>
       <View style={styles.createPanel}>
-        <Text style={styles.panelTitle}>Create a public community</Text>
-        <TextInput value={name} onChangeText={setName} placeholder="Community name" placeholderTextColor="#8993A4" style={styles.input} maxLength={60} />
-        <TextInput value={description} onChangeText={setDescription} placeholder="Description (optional)" placeholderTextColor="#8993A4" style={[styles.input, styles.multiline]} multiline maxLength={240} />
+        <Text style={styles.panelTitle}>{t("createCommunity")}</Text>
+        <TextInput value={name} onChangeText={setName} placeholder={t("communityName")} placeholderTextColor="#8993A4" style={styles.input} maxLength={60} />
+        <TextInput value={description} onChangeText={setDescription} placeholder={t("optionalDescription")} placeholderTextColor="#8993A4" style={[styles.input, styles.multiline]} multiline maxLength={240} />
         <Pressable disabled={creating} onPress={handleCreate} style={[styles.action, creating && styles.disabled]}>
-          <Text style={styles.actionText}>{creating ? "Creating…" : "Create community"}</Text>
+          <Text style={styles.actionText}>{creating ? "Creating…" : t("create") + " community"}</Text>
         </Pressable>
       </View>
-      <Text style={styles.panelTitle}>Discover communities</Text>
+      <Text style={styles.panelTitle}>{t("discoverCommunities")}</Text>
       {communities.map((community) => <Pressable key={community.id} onPress={() => void openCommunity(community)} style={styles.community}>
         <View style={styles.communityIcon}><Text style={styles.communityInitial}>{community.name.charAt(0).toUpperCase()}</Text></View>
         <View style={styles.communityCopy}>
           <Text style={styles.communityName}>{community.name}</Text>
           <Text style={styles.communityDescription} numberOfLines={2}>{community.description || "Public community"}</Text>
-          <Text style={styles.postMeta}>{community.member_count ?? 0} members · {joined.includes(community.id) ? "Joined" : "Public"}</Text>
+          <Text style={styles.postMeta}>{community.member_count ?? 0} {t("members")} · {joined.includes(community.id) ? t("joined") : t("public")}</Text>
         </View>
         <Text style={styles.chevron}>›</Text>
       </Pressable>)}
-      {communities.length === 0 ? <Text style={styles.empty}>No public communities yet. Create the first one.</Text> : null}
+      {communities.length === 0 ? <Text style={styles.empty}>{t("noCommunities")}</Text> : null}
     </ScrollView>
   );
 }
