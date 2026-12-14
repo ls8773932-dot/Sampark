@@ -290,7 +290,7 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
     setCallCredentials(credentials.data);
   }
 
-  async function showIncomingCall(invitation: CallInvitation) {
+  async function showIncomingCall(invitation: CallInvitation, nativeCallKitReported = false) {
     if (handledCallIds.current.has(invitation.id)) return;
     handledCallIds.current.add(invitation.id);
     if (Date.now() - new Date(invitation.created_at).getTime() >= 45000) {
@@ -299,7 +299,9 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
     }
     const latest = await getCallInvitation(invitation.id);
     if (latest.error || !latest.data || latest.data.status !== "ringing") return;
-    if (nativeCallUiReadyRef.current && Platform.OS !== "web") {
+    if (nativeCallKitReported) {
+      setIncomingCall(invitation);
+    } else if (nativeCallUiReadyRef.current && Platform.OS !== "web") {
       try {
         const { data: caller } = await supabase.from("profiles").select("display_name").eq("id", invitation.caller_id).maybeSingle();
         await RNCallKeep.displayIncomingCall(
@@ -535,7 +537,7 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
       if (!invitationId) return;
       void getCallInvitation(invitationId).then((result) => {
         if (!result.error && result.data?.status === "ringing") {
-          void showIncomingCall(result.data as CallInvitation);
+          void showIncomingCall(result.data as CallInvitation, true);
         }
       }).catch((error) => console.warn("Could not handle incoming iOS VoIP push:", error));
     };
@@ -549,7 +551,6 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
           if (event.name === "RNVoipPushRemoteNotificationReceivedEvent") voipNotificationListener(event.data);
         }
       });
-      VoipPushNotification.registerVoipToken();
     }
 
     const nativeTokenSubscription = Notifications.addPushTokenListener((token) => {
