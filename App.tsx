@@ -485,6 +485,27 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
 
   useEffect(() => {
     let active = true;
+
+    async function saveNativeAndroidCallToken(tokenValue: string) {
+      if (!active || Platform.OS !== "android" || !tokenValue) return;
+      const registered = await supabase.functions.invoke("register-call-push-token", {
+        body: { platform: "android_fcm", token: tokenValue }
+      });
+      if (registered.error) {
+        console.warn("Native Android call token registration failed:", registered.error.message);
+      } else if (registered.data?.error) {
+        console.warn("Native Android call token registration failed:", registered.data.error);
+      }
+    }
+
+    const nativeTokenSubscription = Notifications.addPushTokenListener((token) => {
+      if (Platform.OS === "android" && token.type === "android") {
+        void saveNativeAndroidCallToken(token.data).catch((error) =>
+          console.warn("Could not refresh native Android call token:", error)
+        );
+      }
+    });
+
     async function registerPushToken() {
       try {
         if (Platform.OS === "web") return;
@@ -540,14 +561,7 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
           try {
             const nativeToken = await Notifications.getDevicePushTokenAsync();
             if (!active || nativeToken.type !== "android" || !nativeToken.data) return;
-            const registered = await supabase.functions.invoke("register-call-push-token", {
-              body: { platform: "android_fcm", token: nativeToken.data }
-            });
-            if (registered.error) {
-              console.warn("Native Android call token registration failed:", registered.error.message);
-            } else if (registered.data?.error) {
-              console.warn("Native Android call token registration failed:", registered.data.error);
-            }
+            await saveNativeAndroidCallToken(nativeToken.data);
           } catch (error) {
             console.warn("Native Android FCM token unavailable; check Firebase native configuration:", error);
           }
@@ -558,7 +572,7 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
     }
     registerPushToken();
     const received = Notifications.addNotificationReceivedListener(() => refreshChats());
-    return () => { active = false; received.remove(); };
+    return () => { active = false; nativeTokenSubscription.remove(); received.remove(); };
   }, [userId]);
 
   useEffect(() => {
