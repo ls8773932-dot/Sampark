@@ -56,12 +56,17 @@ stable
 security definer
 set search_path = ''
 as $$
-  select exists (
-    select 1
-    from public.conversation_members cm
-    where cm.conversation_id = _conversation_id
-      and cm.user_id = _user_id
-  );
+  select
+    exists (
+      select 1 from public.conversation_members own_membership
+      where own_membership.conversation_id = _conversation_id
+        and own_membership.user_id = auth.uid()
+    )
+    and exists (
+      select 1 from public.conversation_members target_membership
+      where target_membership.conversation_id = _conversation_id
+        and target_membership.user_id = _user_id
+    );
 $$;
 
 create or replace function public.is_conversation_creator(_conversation_id uuid, _user_id uuid)
@@ -71,13 +76,18 @@ stable
 security definer
 set search_path = ''
 as $$
-  select exists (
+  select _user_id = auth.uid() and exists (
     select 1
     from public.conversations c
     where c.id = _conversation_id
-      and c.created_by = _user_id
+      and c.created_by = auth.uid()
   );
 $$;
+
+revoke all on function public.is_conversation_member(uuid, uuid) from public, anon;
+revoke all on function public.is_conversation_creator(uuid, uuid) from public, anon;
+grant execute on function public.is_conversation_member(uuid, uuid) to authenticated;
+grant execute on function public.is_conversation_creator(uuid, uuid) to authenticated;
 
 -- Profiles: signed-in users can read profiles; users can only edit their own.
 drop policy if exists "Signed-in users can read profiles" on public.profiles;
@@ -134,6 +144,8 @@ begin
   return new;
 end;
 $$;
+
+revoke all on function public.handle_new_user() from public, anon, authenticated;
 
 drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created
@@ -205,6 +217,7 @@ begin
 end;
 $$;
 
+revoke all on function public.create_direct_conversation(uuid) from public, anon;
 grant execute on function public.create_direct_conversation(uuid) to authenticated;
 
 
@@ -261,6 +274,7 @@ begin
 end;
 $$;
 
+revoke all on function public.create_group_conversation(text, uuid[]) from public, anon;
 grant execute on function public.create_group_conversation(text, uuid[]) to authenticated;
 
 -- Media metadata is separate from message text; file bytes stay in private Storage.
@@ -465,7 +479,9 @@ begin
 end;
 $$;
 
+revoke all on function public.respond_to_call_invitation(uuid, text) from public, anon;
 grant execute on function public.respond_to_call_invitation(uuid, text) to authenticated;
+revoke all on function public.end_call_invitations(uuid, text) from public, anon;
 grant execute on function public.end_call_invitations(uuid, text) to authenticated;
 
 -- Invitations that are not answered within 45 seconds become missed.
@@ -488,6 +504,7 @@ begin
 end;
 $$;
 
+revoke all on function public.expire_stale_call_invitations() from public, anon;
 grant execute on function public.expire_stale_call_invitations() to authenticated;
 
 -- Server-side expiry: mark unanswered calls missed even when every client is offline.
