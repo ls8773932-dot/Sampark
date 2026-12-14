@@ -14,6 +14,7 @@ import * as DocumentPicker from "expo-document-picker";
 import * as Notifications from "expo-notifications";
 import Constants from "expo-constants";
 import RNCallKeep from "react-native-callkeep";
+import VoipPushNotification from "react-native-voip-push-notification";
 import { registerGlobals } from "@livekit/react-native";
 import CallRoomScreen from "./src/components/CallRoomScreen";
 import { createCallCredentials, createCallInvitations, endCallInvitations, getCallInvitation, getCallInvitationByCallId, hasActiveCallInvitations, loadCallHistory, expireStaleCallInvitations, respondToCallInvitation, type CallCredentials, type CallHistoryRow, type CallInvitation } from "./src/lib/calls";
@@ -519,6 +520,38 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
       }
     }
 
+    const voipTokenListener = (tokenValue: string) => {
+      if (!active || Platform.OS !== "ios" || !tokenValue) return;
+      void supabase.functions.invoke("register-call-push-token", {
+        body: { platform: "ios_voip", token: tokenValue }
+      }).then(({ error, data }) => {
+        if (error || data?.error) console.warn("iOS VoIP token registration failed:", error?.message || data?.error);
+      }).catch((error) => console.warn("Could not register iOS VoIP token:", error));
+    };
+
+    const voipNotificationListener = (payload: Record<string, unknown>) => {
+      if (!active || Platform.OS !== "ios") return;
+      const invitationId = typeof payload.callInvitationId === "string" ? payload.callInvitationId : "";
+      if (!invitationId) return;
+      void getCallInvitation(invitationId).then((result) => {
+        if (!result.error && result.data?.status === "ringing") {
+          void showIncomingCall(result.data as CallInvitation);
+        }
+      }).catch((error) => console.warn("Could not handle incoming iOS VoIP push:", error));
+    };
+
+    if (Platform.OS === "ios") {
+      VoipPushNotification.addEventListener("register", voipTokenListener);
+      VoipPushNotification.addEventListener("notification", voipNotificationListener);
+      VoipPushNotification.addEventListener("didLoadWithEvents", (events: Array<{ name: string; data: any }>) => {
+        for (const event of events || []) {
+          if (event.name === "RNVoipPushRemoteNotificationsRegisteredEvent") voipTokenListener(event.data);
+          if (event.name === "RNVoipPushRemoteNotificationReceivedEvent") voipNotificationListener(event.data);
+        }
+      });
+      VoipPushNotification.registerVoipToken();
+    }
+
     const nativeTokenSubscription = Notifications.addPushTokenListener((token) => {
       if (Platform.OS === "android" && token.type === "android") {
         void saveNativeAndroidCallToken(token.data).catch((error) =>
@@ -593,7 +626,7 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
     }
     registerPushToken();
     const received = Notifications.addNotificationReceivedListener(() => refreshChats());
-    return () => { active = false; nativeTokenSubscription.remove(); received.remove(); };
+    return () => { active = false; nativeTokenSubscription.remove(); received.remove(); if (Platform.OS === "ios") { VoipPushNotification.removeEventListener("register"); VoipPushNotification.removeEventListener("notification"); VoipPushNotification.removeEventListener("didLoadWithEvents"); } };
   }, [userId]);
 
   useEffect(() => {
