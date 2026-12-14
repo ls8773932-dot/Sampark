@@ -26,11 +26,11 @@ export default function CallRoomScreen({ credentials, onEnd, onConnected, system
   const [controlBusy, setControlBusy] = useState(false);
 
   useEffect(() => {
-    if (systemMuted === undefined) return;
+    if (systemMuted === undefined || systemMuted === microphoneEnabled) return;
     room.localParticipant.setMicrophoneEnabled(!systemMuted)
       .then(() => setMicrophoneEnabled(!systemMuted))
       .catch((error) => console.warn("Could not apply system mute action:", error));
-  }, [room, systemMuted]);
+  }, [room, systemMuted, microphoneEnabled]);
 
   useEffect(() => {
     AudioSession.startAudioSession().catch((error) => console.warn("Could not start call audio:", error));
