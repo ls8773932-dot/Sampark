@@ -44,6 +44,22 @@ export default function App() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [authLanguage, setAuthLanguage] = useState<LanguageCode>("en");
+  const [authLanguageModalVisible, setAuthLanguageModalVisible] = useState(false);
+
+  useEffect(() => {
+    let mounted = true;
+    AsyncStorage.getItem("sampark-language").then((saved) => {
+      if (mounted && saved && LANGUAGES.some((item) => item.code === saved)) setAuthLanguage(saved as LanguageCode);
+    }).catch((error) => console.warn("Could not load language preference:", error));
+    return () => { mounted = false; };
+  }, []);
+
+  function changeAuthLanguage(next: LanguageCode) {
+    setAuthLanguage(next);
+    setAuthLanguageModalVisible(false);
+    void AsyncStorage.setItem("sampark-language", next).catch((error) => console.warn("Could not save language preference:", error));
+  }
 
   useEffect(() => {
     let mounted = true;
@@ -110,6 +126,9 @@ export default function App() {
         <StatusBar barStyle="dark-content" backgroundColor="#F7F8FC" />
         <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
           <ScrollView contentContainerStyle={styles.authContent} keyboardShouldPersistTaps="handled">
+            <Pressable onPress={() => setAuthLanguageModalVisible(true)} style={{ alignSelf: "flex-end", paddingVertical: 10, paddingHorizontal: 14, borderRadius: 18, backgroundColor: "#EAF2EF", marginBottom: 14 }}>
+              <Text style={{ color: "#1D6B58", fontWeight: "700" }}>{translate(authLanguage, "language")}: {LANGUAGES.find((item) => item.code === authLanguage)?.nativeName ?? "English"} ▾</Text>
+            </Pressable>
             <View style={styles.logo}><Text style={styles.logoText}>S</Text></View>
             <Text style={styles.brand}>Sampark</Text>
             <Text style={styles.tagline}>Apno se jude rahiye</Text>
@@ -128,6 +147,24 @@ export default function App() {
             <Text style={styles.footnote}>Your account details are sent to your configured Supabase project.</Text>
           </ScrollView>
         </KeyboardAvoidingView>
+        <Modal visible={authLanguageModalVisible} transparent animationType="slide" onRequestClose={() => setAuthLanguageModalVisible(false)}>
+          <Pressable onPress={() => setAuthLanguageModalVisible(false)} style={{ flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(10,20,30,0.35)" }}>
+            <Pressable onPress={() => undefined} style={{ maxHeight: "72%", backgroundColor: "#FFFFFF", borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20 }}>
+              <Text style={{ color: "#1D2A3B", fontSize: 18, fontWeight: "800", marginBottom: 12 }}>{translate(authLanguage, "chooseLanguage")}</Text>
+              <ScrollView>
+                {LANGUAGES.map((item) => (
+                  <Pressable key={item.code} onPress={() => changeAuthLanguage(item.code)} style={{ paddingVertical: 13, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: "#E5E9EF", flexDirection: "row", justifyContent: "space-between" }}>
+                    <Text style={{ color: "#1D2A3B", fontSize: 15 }}>{item.nativeName}</Text>
+                    <Text style={{ color: "#7C8798", fontSize: 13 }}>{item.name}{authLanguage === item.code ? " ✓" : ""}</Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
+              <Pressable onPress={() => setAuthLanguageModalVisible(false)} style={{ paddingVertical: 12, alignItems: "center" }}>
+                <Text style={{ color: "#1D6B58", fontWeight: "700" }}>{translate(authLanguage, "cancel")}</Text>
+              </Pressable>
+            </Pressable>
+          </Pressable>
+        </Modal>
       </SafeAreaView>
     );
   }
