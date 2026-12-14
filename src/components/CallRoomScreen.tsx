@@ -18,10 +18,8 @@ type Props = {
 
 export default function CallRoomScreen({ credentials, onEnd }: Props) {
   useEffect(() => {
-    let mounted = true;
     AudioSession.startAudioSession().catch((error) => console.warn("Could not start call audio:", error));
     return () => {
-      mounted = false;
       AudioSession.stopAudioSession().catch((error) => console.warn("Could not stop call audio:", error));
     };
   }, []);
