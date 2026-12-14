@@ -10,7 +10,11 @@
       "bundleIdentifier": "com.sampark.chat",
       "infoPlist": {
         "NSMicrophoneUsageDescription": "Sampark needs microphone access for voice and video calls.",
-        "NSCameraUsageDescription": "Sampark needs camera access for video calls."
+        "NSCameraUsageDescription": "Sampark needs camera access for video calls.",
+        "UIBackgroundModes": [
+          "audio",
+          "voip"
+        ]
       }
     },
     "android": {
@@ -19,7 +23,11 @@
         "android.permission.RECORD_AUDIO",
         "android.permission.CAMERA",
         "android.permission.MODIFY_AUDIO_SETTINGS",
-        "android.permission.BLUETOOTH_CONNECT"
+        "android.permission.BLUETOOTH_CONNECT",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_PHONE_CALL",
+        "android.permission.FOREGROUND_SERVICE_MICROPHONE",
+        "android.permission.POST_NOTIFICATIONS"
       ]
     },
     "plugins": [
@@ -38,7 +46,9 @@
         }
       ],
       "@livekit/react-native-expo-plugin",
-      "@config-plugins/react-native-webrtc"
+      "@config-plugins/react-native-webrtc",
+      "@config-plugins/react-native-callkeep",
+      "./plugins/withCallKeepMicrophone"
     ],
     "extra": {
       "eas": {
