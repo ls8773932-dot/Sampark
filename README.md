@@ -56,7 +56,7 @@ Sampark is a cross-platform messaging app starter for Android and iOS, built wit
 - Android now requests the native device token through `expo-notifications` and submits it as `android_fcm` to `register-call-push-token` after notification permission is granted. This requires Firebase/FCM credentials in the native Android build; failures are logged without blocking chat login. Do not manually insert fake tokens.
 - iOS still does not register a PushKit VoIP token: the ordinary APNs alert token is not interchangeable with a PushKit token. Native PushKit capture and immediate CallKit reporting remain a separate iOS implementation.
 - iOS requires a real PushKit token, the Apple VoIP push entitlement/capability, and a server request to APNs with `apns-push-type: voip`; Apple requires every received VoIP push to be reported to CallKit promptly. See [Apple PushKit guidance](https://developer.apple.com/documentation/pushkit/responding-to-voip-notifications-from-pushkit).
-- Android needs native FCM registration and a high-priority data message handler that reports the incoming call to CallKeep/Telecom. Expo's regular notification token is not an FCM registration token for this native call path.
+- Android now registers native FCM tokens and `send-call-notification` can send high-priority FCM data messages using the `FIREBASE_SERVICE_ACCOUNT_JSON` secret. The native Android background/headless receiver that consumes these data messages and reports the call to CallKeep/Telecom is still required before calls can wake a fully terminated app. Expo notifications remain a compatibility path.
 - Do not send VoIP pushes as generic alerts or for chat messages. Configure APNs VoIP credentials and Firebase service-account credentials only as Supabase Edge Function secrets; never commit them.
 
 ## Initial voice/video calling setup
@@ -81,6 +81,6 @@ The LiveKit API secret is used only by the Edge Function. Never expose it in Exp
 - Unanswered invitations expire after 45 seconds. The app rejects late acceptance, and a Supabase Cron job marks expired ringing records as missed every minute even when all phones are offline. Enable the `pg_cron` extension under Dashboard → Integrations → Cron before running `supabase/schema.sql` if it is not already enabled. The job is named `sampark-expire-stale-calls`; monitor its runs in the Cron dashboard.
 
 ## Next milestones
-1. iOS PushKit token collection and immediate CallKit reporting; Android FCM background/headless call handling; APNs VoIP + FCM server delivery; simultaneous-call handling and call lifecycle cleanup.
+1. iOS PushKit token collection and immediate CallKit reporting; Android FCM background/headless call handling; APNs VoIP delivery; simultaneous-call handling and call lifecycle cleanup. Android FCM server delivery is implemented in `send-call-notification` and requires the `FIREBASE_SERVICE_ACCOUNT_JSON` secret.
 2. Attachment thumbnails for video and in-app document preview.
 3. Audited end-to-end encryption and Hindi/other Indian-language localization.
