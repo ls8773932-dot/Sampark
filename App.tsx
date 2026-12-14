@@ -138,6 +138,7 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
   const activeCallIdRef = useRef<string | null>(null);
   const [incomingCall, setIncomingCall] = useState<CallInvitation | null>(null);
   const handledCallIds = useRef<Set<string>>(new Set());
+  const pendingCallIds = useRef<Set<string>>(new Set());
   const callTimeouts = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
   const [callLoading, setCallLoading] = useState(false);
   const [activeTab, setActiveTab] = useState<"chats" | "calls">("chats");
@@ -291,40 +292,48 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
   }
 
   async function showIncomingCall(invitation: CallInvitation, nativeCallKitReported = false) {
-    if (handledCallIds.current.has(invitation.id)) return;
-    handledCallIds.current.add(invitation.id);
-    if (Date.now() - new Date(invitation.created_at).getTime() >= 45000) {
-      void expireStaleCallInvitations();
-      return;
-    }
-    const latest = await getCallInvitation(invitation.id);
-    if (latest.error || !latest.data || latest.data.status !== "ringing") return;
-    if (nativeCallKitReported) {
-      setIncomingCall(invitation);
-    } else if (nativeCallUiReadyRef.current && Platform.OS !== "web") {
-      try {
-        const { data: caller } = await supabase.from("profiles").select("display_name").eq("id", invitation.caller_id).maybeSingle();
-        await RNCallKeep.displayIncomingCall(
-          invitation.call_id,
-          invitation.caller_id,
-          caller?.display_name || "Sampark user",
-          "generic",
-          invitation.video
-        );
-      } catch (error) {
-        console.warn("Could not show native incoming call UI:", error);
-        setIncomingCall(invitation);
+    if (handledCallIds.current.has(invitation.id) || pendingCallIds.current.has(invitation.id)) return;
+    pendingCallIds.current.add(invitation.id);
+    try {
+      if (Date.now() - new Date(invitation.created_at).getTime() >= 45000) {
+        void expireStaleCallInvitations();
+        return;
       }
-    } else {
-      setIncomingCall(invitation);
+      const latest = await getCallInvitation(invitation.id);
+      if (latest.error || !latest.data || latest.data.status !== "ringing") return;
+      handledCallIds.current.add(invitation.id);
+      if (handledCallIds.current.size > 200) {
+        const oldest = handledCallIds.current.values().next().value;
+        if (oldest) handledCallIds.current.delete(oldest);
+      }
+      if (nativeCallKitReported) {
+        setIncomingCall(latest.data as CallInvitation);
+      } else if (nativeCallUiReadyRef.current && Platform.OS !== "web") {
+        try {
+          const { data: caller } = await supabase.from("profiles").select("display_name").eq("id", invitation.caller_id).maybeSingle();
+          await RNCallKeep.displayIncomingCall(
+            invitation.call_id,
+            invitation.caller_id,
+            caller?.display_name || "Sampark user",
+            "generic",
+            invitation.video
+          );
+        } catch (error) {
+          console.warn("Could not show native incoming call UI:", error);
+          setIncomingCall(latest.data as CallInvitation);
+        }
+      } else {
+        setIncomingCall(latest.data as CallInvitation);
+      }
+      const timeout = setTimeout(() => {
+        callTimeouts.current.delete(invitation.id);
+        setIncomingCall((current) => current?.id === invitation.id ? null : current);
+        void expireStaleCallInvitations();
+      }, Math.max(0, 45000 - (Date.now() - new Date(invitation.created_at).getTime())));
+      callTimeouts.current.set(invitation.id, timeout);
+    } finally {
+      pendingCallIds.current.delete(invitation.id);
     }
-    const timeout = setTimeout(() => {
-      callTimeouts.current.delete(invitation.id);
-      setIncomingCall((current) => current?.id === invitation.id ? null : current);
-      void expireStaleCallInvitations();
-    }, Math.max(0, 45000 - (Date.now() - new Date(invitation.created_at).getTime())));
-    callTimeouts.current.set(invitation.id, timeout);
-
   }
 
   useEffect(() => {
