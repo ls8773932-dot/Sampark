@@ -7,6 +7,24 @@ export type CallCredentials = {
   video: boolean;
 };
 
+export type CallInvitation = {
+  id: string;
+  call_id: string;
+  conversation_id: string;
+  caller_id: string;
+  recipient_id: string;
+  video: boolean;
+  status: "ringing" | "accepted" | "rejected" | "cancelled" | "ended" | "missed";
+  created_at: string;
+};
+
+function createUuid() {
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (character) => {
+    const random = Math.floor(Math.random() * 16);
+    return (character === "x" ? random : (random & 0x3) | 0x8).toString(16);
+  });
+}
+
 export async function createCallCredentials(conversationId: string, video: boolean) {
   const { data, error } = await supabase.functions.invoke("create-call-token", {
     body: { conversationId, video },
@@ -19,4 +37,49 @@ export async function createCallCredentials(conversationId: string, video: boole
     };
   }
   return { data: data as CallCredentials, error: null };
+}
+
+export async function createCallInvitations(conversationId: string, callerId: string, video: boolean) {
+  const { data: members, error: membersError } = await supabase
+    .from("conversation_members")
+    .select("user_id")
+    .eq("conversation_id", conversationId)
+    .neq("user_id", callerId);
+  if (membersError) return { data: null as string | null, error: membersError };
+  if (!members?.length) {
+    return { data: null as string | null, error: new Error("There is nobody else in this conversation to call.") };
+  }
+
+  const callId = createUuid();
+  const invitations = members.map((member) => ({
+    call_id: callId,
+    conversation_id: conversationId,
+    caller_id: callerId,
+    recipient_id: member.user_id,
+    video,
+  }));
+  const { error } = await supabase.from("call_invitations").insert(invitations);
+  if (error) return { data: null as string | null, error };
+  return { data: callId, error: null };
+}
+
+export async function respondToCallInvitation(invitationId: string, response: "accepted" | "rejected" | "missed") {
+  return supabase.rpc("respond_to_call_invitation", {
+    invitation_id: invitationId,
+    response,
+  });
+}
+
+export async function endCallInvitations(callId: string, status: "cancelled" | "ended") {
+  return supabase.rpc("end_call_invitations", {
+    target_call_id: callId,
+    final_status: status,
+  });
+}
+
+export async function getCallInvitation(invitationId: string) {
+  return supabase.from("call_invitations")
+    .select("id,call_id,conversation_id,caller_id,recipient_id,video,status,created_at")
+    .eq("id", invitationId)
+    .maybeSingle();
 }
