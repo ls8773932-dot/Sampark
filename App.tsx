@@ -3,9 +3,13 @@ import {
   ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable,
   SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, TextInput, View
 } from "react-native";
-import { Session } from "@supabase/supabase-js";
+import type { Session } from "@supabase/supabase-js";
 import { signIn, signOut, signUp } from "./src/lib/auth";
 import { isSupabaseConfigured, supabase } from "./src/lib/supabase";
+import { findPeople, loadChats, loadMessages, sendMessage, startDirectChat } from "./src/lib/chat";
+import type { ChatSummary, Person } from "./src/lib/chat";
+
+type MessageRow = { id: string; conversation_id: string; sender_id: string; body: string; created_at: string };
 
 export default function App() {
   const [session, setSession] = useState<Session | null>(null);
@@ -24,9 +28,7 @@ export default function App() {
         setLoading(false);
       }
     });
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      setSession(nextSession);
-    });
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => setSession(nextSession));
     return () => {
       mounted = false;
       listener.subscription.unsubscribe();
@@ -47,9 +49,7 @@ export default function App() {
       return;
     }
     setBusy(true);
-    const result = registerMode
-      ? await signUp(name, email, password)
-      : await signIn(email, password);
+    const result = registerMode ? await signUp(name, email, password) : await signIn(email, password);
     setBusy(false);
     if (result.error) {
       Alert.alert(registerMode ? "Registration failed" : "Login failed", result.error.message);
@@ -59,9 +59,7 @@ export default function App() {
     }
   }
 
-  if (loading) {
-    return <SafeAreaView style={styles.center}><ActivityIndicator size="large" color="#1D6B58" /></SafeAreaView>;
-  }
+  if (loading) return <SafeAreaView style={styles.center}><ActivityIndicator size="large" color="#1D6B58" /></SafeAreaView>;
 
   if (!session) {
     return (
@@ -91,29 +89,161 @@ export default function App() {
     );
   }
 
-  const displayName = session.user.user_metadata?.display_name || session.user.email || "Sampark user";
+  return <ChatHome userId={session.user.id} displayName={session.user.user_metadata?.display_name || session.user.email || "Sampark user"} onSignOut={async () => {
+    const { error } = await signOut();
+    if (error) Alert.alert("Sign out failed", error.message);
+  }} />;
+}
+
+function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayName: string; onSignOut: () => void }) {
+  const [chats, setChats] = useState<ChatSummary[]>([]);
+  const [people, setPeople] = useState<Person[]>([]);
+  const [search, setSearch] = useState("");
+  const [activeChat, setActiveChat] = useState<ChatSummary | null>(null);
+  const [messages, setMessages] = useState<MessageRow[]>([]);
+  const [draft, setDraft] = useState("");
+  const [loadingChats, setLoadingChats] = useState(true);
+  const [sending, setSending] = useState(false);
+
+  async function refreshChats() {
+    const result = await loadChats(userId);
+    if (result.error) Alert.alert("Could not load chats", result.error.message);
+    else setChats(result.data);
+    setLoadingChats(false);
+  }
+
+  async function refreshMessages(conversationId: string) {
+    const result = await loadMessages(conversationId);
+    if (result.error) Alert.alert("Could not load messages", result.error.message);
+    else setMessages((result.data ?? []) as MessageRow[]);
+  }
+
+  useEffect(() => { refreshChats(); }, [userId]);
+
+  useEffect(() => {
+    let alive = true;
+    const term = search.trim();
+    if (!term) { setPeople([]); return; }
+    const timer = setTimeout(async () => {
+      const result = await findPeople(term, userId);
+      if (alive) {
+        if (result.error) Alert.alert("Search failed", result.error.message);
+        else setPeople((result.data ?? []) as Person[]);
+      }
+    }, 300);
+    return () => { alive = false; clearTimeout(timer); };
+  }, [search, userId]);
+
+  useEffect(() => {
+    if (!activeChat) { setMessages([]); return; }
+    refreshMessages(activeChat.id);
+    const channel = supabase.channel("sampark-chat-" + activeChat.id)
+      .on("postgres_changes", {
+        event: "INSERT", schema: "public", table: "messages",
+        filter: "conversation_id=eq." + activeChat.id
+      }, (payload) => {
+        const incoming = payload.new as MessageRow;
+        setMessages((current) => current.some((m) => m.id === incoming.id) ? current : [...current, incoming]);
+        refreshChats();
+      })
+      .subscribe();
+    return () => { supabase.removeChannel(channel); };
+  }, [activeChat?.id]);
+
+  async function openPerson(person: Person) {
+    const result = await startDirectChat(person.id);
+    if (result.error || !result.data) {
+      Alert.alert("Could not start chat", result.error?.message || "Please try again.");
+      return;
+    }
+    const chat: ChatSummary = {
+      id: result.data as string,
+      title: person.display_name || "Sampark user",
+      lastMessage: "No messages yet",
+      updatedAt: new Date().toISOString()
+    };
+    setActiveChat(chat);
+    setSearch("");
+    setPeople([]);
+    await refreshChats();
+  }
+
+  async function handleSend() {
+    const body = draft.trim();
+    if (!activeChat || !body || sending) return;
+    setSending(true);
+    const result = await sendMessage(activeChat.id, userId, body);
+    setSending(false);
+    if (result.error) Alert.alert("Message not sent", result.error.message);
+    else {
+      setDraft("");
+      await refreshMessages(activeChat.id);
+      await refreshChats();
+    }
+  }
+
+  if (activeChat) {
+    return (
+      <SafeAreaView style={styles.safe}>
+        <StatusBar barStyle="dark-content" backgroundColor="#F7F8FC" />
+        <View style={styles.chatHeader}>
+          <Pressable onPress={() => { setActiveChat(null); refreshChats(); }}><Text style={styles.backText}>‹ Chats</Text></Pressable>
+          <View style={styles.chatHeaderCopy}><Text style={styles.chatHeaderName}>{activeChat.title}</Text><Text style={styles.tagline}>Sampark conversation</Text></View>
+        </View>
+        <ScrollView style={styles.messageList} contentContainerStyle={styles.messageContent}>
+          {messages.length === 0 ? <Text style={styles.emptyText}>Say hello and start the conversation.</Text> : messages.map((message) => {
+            const mine = message.sender_id === userId;
+            return <View key={message.id} style={[styles.bubble, mine ? styles.myBubble : styles.theirBubble]}>
+              <Text style={[styles.bubbleText, mine && styles.myBubbleText]}>{message.body}</Text>
+              <Text style={[styles.messageTime, mine && styles.myMessageTime]}>{new Date(message.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</Text>
+            </View>;
+          })}
+        </ScrollView>
+        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined}>
+          <View style={styles.composer}>
+            <TextInput value={draft} onChangeText={setDraft} placeholder="Write a message..." placeholderTextColor="#8993A4" style={styles.composerInput} multiline />
+            <Pressable onPress={handleSend} disabled={sending || !draft.trim()} style={[styles.sendButton, (!draft.trim() || sending) && styles.disabled]}>
+              {sending ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.sendText}>➤</Text>}
+            </Pressable>
+          </View>
+        </KeyboardAvoidingView>
+      </SafeAreaView>
+    );
+  }
+
   return (
     <SafeAreaView style={styles.safe}>
       <StatusBar barStyle="dark-content" backgroundColor="#F7F8FC" />
       <View style={styles.header}>
         <View><Text style={styles.brand}>Sampark</Text><Text style={styles.tagline}>Namaste, {displayName}</Text></View>
-        <Pressable onPress={async () => { const { error } = await signOut(); if (error) Alert.alert("Sign out failed", error.message); }}><Text style={styles.signOut}>Sign out</Text></Pressable>
+        <Pressable onPress={onSignOut}><Text style={styles.signOut}>Sign out</Text></Pressable>
       </View>
-      <View style={styles.search}><Text style={styles.searchText}>⌕   Search conversations</Text></View>
-      <View style={styles.sectionRow}><Text style={styles.sectionTitle}>Messages</Text><Text style={styles.muted}>Your chats</Text></View>
-      <View style={styles.empty}>
-        <View style={styles.emptyIcon}><Text style={styles.emptyIconText}>✉</Text></View>
-        <Text style={styles.emptyTitle}>Your chats start here</Text>
-        <Text style={styles.emptyText}>Your account is ready. The next step is connecting contacts and creating real conversations.</Text>
-      </View>
+      <View style={styles.search}><TextInput value={search} onChangeText={setSearch} placeholder="Search people by name..." placeholderTextColor="#8A94A6" style={styles.searchInput} autoCapitalize="none" /></View>
+      {search.trim() ? <>
+        <Text style={styles.sectionTitle}>People</Text>
+        {people.map((person) => <Pressable key={person.id} onPress={() => openPerson(person)} style={styles.personRow}>
+          <View style={styles.avatar}><Text style={styles.avatarText}>{(person.display_name || "S").charAt(0).toUpperCase()}</Text></View>
+          <View style={styles.personCopy}><Text style={styles.personName}>{person.display_name || "Sampark user"}</Text><Text style={styles.personHint}>Tap to start a private chat</Text></View>
+          <Text style={styles.openArrow}>›</Text>
+        </Pressable>)}
+        {people.length === 0 ? <Text style={styles.emptyText}>No matching people found yet.</Text> : null}
+      </> : <>
+        <View style={styles.sectionRow}><Text style={styles.sectionTitle}>Messages</Text><Text style={styles.muted}>{chats.length} chats</Text></View>
+        {loadingChats ? <ActivityIndicator color="#1D6B58" style={styles.loader} /> : <ScrollView contentContainerStyle={styles.chatList}>
+          {chats.map((chat) => <Pressable key={chat.id} onPress={() => setActiveChat(chat)} style={styles.personRow}>
+            <View style={styles.avatar}><Text style={styles.avatarText}>{chat.title.charAt(0).toUpperCase()}</Text></View>
+            <View style={styles.personCopy}><Text style={styles.personName}>{chat.title}</Text><Text numberOfLines={1} style={styles.personHint}>{chat.lastMessage}</Text></View>
+          </Pressable>)}
+          {chats.length === 0 ? <View style={styles.empty}><View style={styles.emptyIcon}><Text style={styles.emptyIconText}>✉</Text></View><Text style={styles.emptyTitle}>No chats yet</Text><Text style={styles.emptyText}>Search for someone's display name above to start a private conversation.</Text></View> : null}
+        </ScrollView>}
+      </>}
       <View style={styles.bottomNav}><Text style={styles.activeTab}>●  Chats</Text><Text style={styles.tab}>◉  Updates</Text><Text style={styles.tab}>▦  Communities</Text><Text style={styles.tab}>◎  Calls</Text></View>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1 },
-  safe: { flex: 1, backgroundColor: "#F7F8FC" },
+  flex: { flex: 1 }, safe: { flex: 1, backgroundColor: "#F7F8FC" },
   center: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#F7F8FC" },
   authContent: { flexGrow: 1, justifyContent: "center", paddingHorizontal: 26, paddingVertical: 36 },
   logo: { width: 66, height: 66, borderRadius: 23, backgroundColor: "#173B70", alignItems: "center", justifyContent: "center", alignSelf: "center", marginBottom: 14 },
@@ -125,24 +255,49 @@ const styles = StyleSheet.create({
   input: { height: 54, borderRadius: 14, backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#E4E8EF", paddingHorizontal: 16, marginBottom: 13, color: "#1D2A3B", fontSize: 15 },
   primary: { height: 54, borderRadius: 14, backgroundColor: "#1D6B58", alignItems: "center", justifyContent: "center", marginTop: 8 },
   primaryText: { color: "#FFFFFF", fontWeight: "700", fontSize: 16 },
-  pressed: { opacity: 0.82 },
-  disabled: { opacity: 0.6 },
+  pressed: { opacity: 0.82 }, disabled: { opacity: 0.6 },
   switchMode: { alignItems: "center", paddingVertical: 20 },
   switchText: { color: "#315E91", fontWeight: "600", fontSize: 14 },
   setupHint: { color: "#A45B17", textAlign: "center", lineHeight: 19, fontSize: 12, marginTop: 4 },
   footnote: { color: "#9AA3B1", textAlign: "center", fontSize: 11, marginTop: 14 },
   header: { paddingHorizontal: 22, paddingTop: 18, paddingBottom: 20, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   signOut: { color: "#315E91", fontWeight: "700" },
-  search: { marginHorizontal: 20, padding: 15, borderRadius: 14, backgroundColor: "#EDEFF5" },
-  searchText: { color: "#8A94A6", fontSize: 15 },
-  sectionRow: { marginHorizontal: 22, marginTop: 27, marginBottom: 12, flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  sectionTitle: { fontSize: 19, fontWeight: "700", color: "#1D2A3B" },
+  search: { marginHorizontal: 20, paddingHorizontal: 14, borderRadius: 14, backgroundColor: "#EDEFF5", marginBottom: 18 },
+  searchInput: { minHeight: 48, color: "#1D2A3B", fontSize: 14 },
+  sectionRow: { marginHorizontal: 22, marginTop: 8, marginBottom: 12, flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  sectionTitle: { fontSize: 19, fontWeight: "700", color: "#1D2A3B", marginHorizontal: 22, marginBottom: 12 },
   muted: { color: "#5576A8", fontWeight: "600" },
   empty: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 42, paddingBottom: 70 },
   emptyIcon: { width: 76, height: 76, borderRadius: 26, backgroundColor: "#DDF3E6", alignItems: "center", justifyContent: "center", marginBottom: 18 },
   emptyIconText: { color: "#1D6B58", fontSize: 34 },
   emptyTitle: { color: "#1D2A3B", fontSize: 19, fontWeight: "800" },
-  emptyText: { color: "#7C8798", fontSize: 14, textAlign: "center", lineHeight: 21, marginTop: 8 },
+  emptyText: { color: "#7C8798", fontSize: 14, textAlign: "center", lineHeight: 21, marginTop: 8, paddingHorizontal: 24 },
+  personRow: { flexDirection: "row", alignItems: "center", paddingHorizontal: 20, paddingVertical: 13 },
+  avatar: { width: 50, height: 50, borderRadius: 17, backgroundColor: "#DDEBFF", alignItems: "center", justifyContent: "center" },
+  avatarText: { fontSize: 20, fontWeight: "700", color: "#25466F" },
+  personCopy: { flex: 1, marginLeft: 13, paddingBottom: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: "#E2E6EE" },
+  personName: { color: "#1E2B3D", fontWeight: "700", fontSize: 15 },
+  personHint: { color: "#7C8798", fontSize: 12, marginTop: 5 },
+  openArrow: { color: "#8090A4", fontSize: 25, paddingHorizontal: 8 },
+  chatList: { paddingBottom: 16 },
+  loader: { marginTop: 30 },
+  chatHeader: { paddingHorizontal: 18, paddingVertical: 14, flexDirection: "row", alignItems: "center", backgroundColor: "#FFFFFF", borderBottomWidth: 1, borderBottomColor: "#E9ECF2" },
+  backText: { color: "#315E91", fontSize: 16, fontWeight: "700" },
+  chatHeaderCopy: { marginLeft: 18 },
+  chatHeaderName: { color: "#1D2A3B", fontWeight: "800", fontSize: 17 },
+  messageList: { flex: 1 },
+  messageContent: { padding: 16, flexGrow: 1, justifyContent: "flex-end" },
+  bubble: { maxWidth: "82%", borderRadius: 16, paddingHorizontal: 13, paddingVertical: 9, marginVertical: 5 },
+  myBubble: { alignSelf: "flex-end", backgroundColor: "#1D6B58", borderBottomRightRadius: 5 },
+  theirBubble: { alignSelf: "flex-start", backgroundColor: "#FFFFFF", borderBottomLeftRadius: 5 },
+  bubbleText: { color: "#263448", fontSize: 15, lineHeight: 21 },
+  myBubbleText: { color: "#FFFFFF" },
+  messageTime: { color: "#929BAA", fontSize: 10, alignSelf: "flex-end", marginTop: 4 },
+  myMessageTime: { color: "#D5E8E2" },
+  composer: { flexDirection: "row", alignItems: "flex-end", padding: 10, backgroundColor: "#FFFFFF", borderTopWidth: 1, borderTopColor: "#E9ECF2" },
+  composerInput: { flex: 1, maxHeight: 110, minHeight: 44, backgroundColor: "#F0F2F7", borderRadius: 18, paddingHorizontal: 15, paddingVertical: 11, color: "#1D2A3B" },
+  sendButton: { width: 44, height: 44, borderRadius: 15, backgroundColor: "#1D6B58", alignItems: "center", justifyContent: "center", marginLeft: 9 },
+  sendText: { color: "#FFFFFF", fontSize: 20 },
   bottomNav: { flexDirection: "row", justifyContent: "space-around", paddingVertical: 16, backgroundColor: "#FFFFFF", borderTopWidth: 1, borderTopColor: "#E9ECF2" },
   activeTab: { color: "#1D6B58", fontSize: 11, fontWeight: "700" },
   tab: { color: "#929BAA", fontSize: 11 }
