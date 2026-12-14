@@ -3,8 +3,10 @@ import { ActivityIndicator, Alert, Image, Linking, Pressable, ScrollView, StyleS
 import * as ImagePicker from "expo-image-picker";
 import { loadStatuses, publishMediaStatus, publishStatus, type StatusUpdate } from "../lib/status";
 import { supabase } from "../lib/supabase";
+import { translate, type LanguageCode } from "../lib/i18n";
 
-export default function StatusScreen({ userId, displayName }: { userId: string; displayName: string }) {
+export default function StatusScreen({ userId, displayName, language = "en" }: { userId: string; displayName: string; language?: LanguageCode }) {
+  const t = (key: Parameters<typeof translate>[1]) => translate(language, key);
   const [statuses, setStatuses] = useState<StatusUpdate[]>([]);
   const [draft, setDraft] = useState("");
   const [loading, setLoading] = useState(true);
@@ -13,10 +15,10 @@ export default function StatusScreen({ userId, displayName }: { userId: string; 
   const refresh = useCallback(async () => {
     try {
       const result = await loadStatuses();
-      if (result.error) Alert.alert("Could not load updates", result.error.message);
+      if (result.error) Alert.alert(t("recentUpdates"), result.error.message);
       else setStatuses(result.data);
     } catch (error) {
-      Alert.alert("Could not load updates", error instanceof Error ? error.message : "Please check your connection and try again.");
+      Alert.alert(t("recentUpdates"), error instanceof Error ? error.message : "Please check your connection and try again.");
     } finally {
       setLoading(false);
     }
@@ -36,10 +38,10 @@ export default function StatusScreen({ userId, displayName }: { userId: string; 
     setPosting(true);
     try {
       const result = await publishStatus(userId, draft);
-      if (result.error) Alert.alert("Could not post status", result.error.message);
+      if (result.error) Alert.alert(t("postText"), result.error.message);
       else { setDraft(""); await refresh(); }
     } catch (error) {
-      Alert.alert("Could not post status", error instanceof Error ? error.message : "Please try again.");
+      Alert.alert(t("postText"), error instanceof Error ? error.message : "Please try again.");
     } finally {
       setPosting(false);
     }
@@ -50,7 +52,7 @@ export default function StatusScreen({ userId, displayName }: { userId: string; 
     try {
       const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (!permission.granted) {
-        Alert.alert("Permission needed", "Allow photo library access to share a status.");
+        Alert.alert(t("photoVideo"), "Allow photo library access to share a status.");
         return;
       }
       const picked = await ImagePicker.launchImageLibraryAsync({
@@ -69,10 +71,10 @@ export default function StatusScreen({ userId, displayName }: { userId: string; 
         mimeType,
         size: asset.fileSize || 0
       });
-      if (result.error) Alert.alert("Could not post media status", result.error.message);
+      if (result.error) Alert.alert(t("photoVideo"), result.error.message);
       else await refresh();
     } catch (error) {
-      Alert.alert("Could not post media status", error instanceof Error ? error.message : "Please try again.");
+      Alert.alert(t("photoVideo"), error instanceof Error ? error.message : "Please try again.");
     } finally {
       setPosting(false);
     }
@@ -81,33 +83,33 @@ export default function StatusScreen({ userId, displayName }: { userId: string; 
   return (
     <View style={styles.container}>
       <View style={styles.headingRow}>
-        <View><Text style={styles.heading}>Updates</Text><Text style={styles.subheading}>Your status disappears after 24 hours</Text></View>
-        <Pressable onPress={() => void refresh()}><Text style={styles.refresh}>Refresh</Text></Pressable>
+        <View><Text style={styles.heading}>{t("updates")}</Text><Text style={styles.subheading}>{t("statusExpiry")}</Text></View>
+        <Pressable onPress={() => void refresh()}><Text style={styles.refresh}>{t("refresh")}</Text></Pressable>
       </View>
       <View style={styles.composer}>
-        <Text style={styles.composerTitle}>My status · {displayName}</Text>
-        <TextInput value={draft} onChangeText={setDraft} placeholder="Share a thought with your contacts..." placeholderTextColor="#8A94A6" multiline maxLength={500} style={styles.input} />
+        <Text style={styles.composerTitle}>{t("myStatus")} · {displayName}</Text>
+        <TextInput value={draft} onChangeText={setDraft} placeholder={t("statusPlaceholder")} placeholderTextColor="#8A94A6" multiline maxLength={500} style={styles.input} />
         <View style={styles.composerFooter}>
           <Text style={styles.counter}>{draft.length}/500</Text>
           <View style={styles.actions}>
             <Pressable disabled={posting} onPress={() => void pickMedia()} style={[styles.mediaButton, posting && styles.disabled]}>
-              <Text style={styles.mediaText}>＋ Photo / Video</Text>
+              <Text style={styles.mediaText}>{t("photoVideo")}</Text>
             </Pressable>
             <Pressable disabled={!draft.trim() || posting} onPress={() => void post()} style={[styles.postButton, (!draft.trim() || posting) && styles.disabled]}>
-              {posting ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.postText}>Post text</Text>}
+              {posting ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.postText}>{t("postText")}</Text>}
             </Pressable>
           </View>
         </View>
-        <Text style={styles.hint}>Images and videos up to 50 MB · videos up to 60 seconds</Text>
+        <Text style={styles.hint}>{t("mediaLimit")}</Text>
       </View>
-      <Text style={styles.section}>Recent updates</Text>
+      <Text style={styles.section}>{t("recentUpdates")}</Text>
       {loading ? <ActivityIndicator color="#1D6B58" style={{ marginTop: 28 }} /> : (
         <ScrollView contentContainerStyle={styles.list}>
           {statuses.map((status) => (
             <View key={status.id} style={styles.statusCard}>
               <View style={styles.avatar}><Text style={styles.avatarText}>{status.display_name.charAt(0).toUpperCase()}</Text></View>
               <View style={styles.copy}>
-                <Text style={styles.name}>{status.display_name}{status.author_id === userId ? " · You" : ""}</Text>
+                <Text style={styles.name}>{status.display_name}{status.author_id === userId ? " · " + t("you") : ""}</Text>
                 <Text style={styles.date}>{new Date(status.created_at).toLocaleString()}</Text>
                 {status.content ? <Text style={styles.content}>{status.content}</Text> : null}
                 {status.media_url && status.media_mime_type?.startsWith("image/") ? (
@@ -115,13 +117,13 @@ export default function StatusScreen({ userId, displayName }: { userId: string; 
                 ) : null}
                 {status.media_url && status.media_mime_type?.startsWith("video/") ? (
                   <Pressable style={styles.videoButton} onPress={() => void Linking.openURL(status.media_url!)}>
-                    <Text style={styles.videoText}>▶  Open video status</Text>
+                    <Text style={styles.videoText}>{t("openVideo")}</Text>
                   </Pressable>
                 ) : null}
               </View>
             </View>
           ))}
-          {statuses.length === 0 ? <Text style={styles.empty}>No updates yet. Be the first to share a status.</Text> : null}
+          {statuses.length === 0 ? <Text style={styles.empty}>{t("statusEmpty")}</Text> : null}
         </ScrollView>
       )}
     </View>
