@@ -900,16 +900,16 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
       <SafeAreaView style={styles.safe}>
         <StatusBar barStyle="dark-content" backgroundColor="#F7F8FC" />
         <View style={styles.chatHeader}>
-          <Pressable onPress={() => { setActiveChat(null); refreshChats(); }}><Text style={styles.backText}>‹ Chats</Text></Pressable>
-          <View style={styles.chatHeaderCopy}><Text style={styles.chatHeaderName}>{activeChat.title}</Text><Text style={styles.tagline}>Sampark conversation</Text></View>
+          <Pressable onPress={() => { setActiveChat(null); refreshChats(); }}><Text style={styles.backText}>{translate(language, "backChats")}</Text></Pressable>
+          <View style={styles.chatHeaderCopy}><Text style={styles.chatHeaderName}>{activeChat.title}</Text><Text style={styles.tagline}>{translate(language, "conversationLabel")}</Text></View>
           <View style={styles.callActions}>
             <Pressable disabled={callLoading} onPress={() => startCall(false)} style={styles.callAction}><Text style={styles.callActionText}>☎</Text></Pressable>
             <Pressable disabled={callLoading} onPress={() => startCall(true)} style={styles.callAction}><Text style={styles.callActionText}>▣</Text></Pressable>
           </View>
         </View>
-        {callLoading ? <View style={styles.callLoading}><ActivityIndicator color="#1D6B58" /><Text style={styles.callLoadingText}>Connecting call…</Text></View> : null}
+        {callLoading ? <View style={styles.callLoading}><ActivityIndicator color="#1D6B58" /><Text style={styles.callLoadingText}>{translate(language, "callConnecting")}</Text></View> : null}
         <ScrollView style={styles.messageList} contentContainerStyle={styles.messageContent}>
-          {messages.length === 0 ? <Text style={styles.emptyText}>Say hello and start the conversation.</Text> : messages.map((message) => {
+          {messages.length === 0 ? <Text style={styles.emptyText}>{translate(language, "startConversation")}</Text> : messages.map((message) => {
             const mine = message.sender_id === userId;
             return <View key={message.id} style={[styles.bubble, mine ? styles.myBubble : styles.theirBubble]}>
               <Text style={[styles.bubbleText, mine && styles.myBubbleText]}>{message.body}</Text>
@@ -917,7 +917,7 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
                 <Pressable key={file.id} onPress={() => file.signedUrl && Linking.openURL(file.signedUrl)} style={styles.attachment}>
                   {file.mime_type.startsWith("image/") && file.signedUrl
                     ? <Image source={{ uri: file.signedUrl }} style={styles.attachmentImage} resizeMode="cover" />
-                    : <Text style={[styles.attachmentLabel, mine && styles.myBubbleText]}>📎 {file.file_name} · Open</Text>}
+                    : <Text style={[styles.attachmentLabel, mine && styles.myBubbleText]}>📎 {file.file_name} · {translate(language, "fileOpen")}</Text>}
                 </Pressable>
               ))}
               <Text style={[styles.messageTime, mine && styles.myMessageTime]}>{new Date(message.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</Text>
@@ -926,10 +926,10 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
         </ScrollView>
         <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined}>
           <View style={styles.composer}>
-            <Pressable onPress={pickMedia} disabled={sending} style={styles.attachButton}><Text style={styles.attachButtonText}>＋</Text></Pressable>
-            <Pressable onPress={pickDocument} disabled={sending} style={styles.attachButton}><Text style={styles.attachButtonText}>▤</Text></Pressable>
-            <TextInput value={draft} onChangeText={setDraft} placeholder="Write a message..." placeholderTextColor="#8993A4" style={styles.composerInput} multiline />
-            <Pressable onPress={handleSend} disabled={sending || !draft.trim()} style={[styles.sendButton, (!draft.trim() || sending) && styles.disabled]}>
+            <Pressable accessibilityLabel={translate(language, "attachPhoto")} onPress={pickMedia} disabled={sending} style={styles.attachButton}><Text style={styles.attachButtonText}>＋</Text></Pressable>
+            <Pressable accessibilityLabel={translate(language, "attachFile")} onPress={pickDocument} disabled={sending} style={styles.attachButton}><Text style={styles.attachButtonText}>▤</Text></Pressable>
+            <TextInput value={draft} onChangeText={setDraft} placeholder={translate(language, "writeMessage")} placeholderTextColor="#8993A4" style={styles.composerInput} multiline />
+            <Pressable accessibilityLabel={translate(language, "sendMessage")} onPress={handleSend} disabled={sending || !draft.trim()} style={[styles.sendButton, (!draft.trim() || sending) && styles.disabled]}>
               {sending ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.sendText}>➤</Text>}
             </Pressable>
           </View>
