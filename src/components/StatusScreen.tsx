@@ -63,6 +63,10 @@ export default function StatusScreen({ userId, displayName, language = "en" }: {
       });
       if (picked.canceled || !picked.assets[0]) return;
       const asset = picked.assets[0];
+      if (asset.type === "video" && typeof asset.duration === "number" && asset.duration > 60_000) {
+        Alert.alert(t("photoVideo"), t("videoTooLong"));
+        return;
+      }
       const mimeType = asset.mimeType || (asset.type === "video" ? "video/mp4" : "image/jpeg");
       setPosting(true);
       const result = await publishMediaStatus(userId, {
