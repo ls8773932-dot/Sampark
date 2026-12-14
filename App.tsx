@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
-  ActivityIndicator, Alert, AppState, Image, KeyboardAvoidingView, Linking, Modal, Platform, Pressable,
+  ActivityIndicator, Alert, AppState, Image, KeyboardAvoidingView, Linking, Modal, PermissionsAndroid, Platform, Pressable,
   SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, TextInput, View
 } from "react-native";
 import type { Session } from "@supabase/supabase-js";
@@ -244,8 +244,21 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
     if (activeTab === "calls") void refreshCallHistory();
   }, [activeTab, userId]);
 
+  async function ensureCallMicrophonePermission() {
+    if (Platform.OS !== "android") return true;
+    const result = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO);
+    return result === PermissionsAndroid.RESULTS.GRANTED;
+  }
+
   async function acceptIncomingCall(invitation: CallInvitation) {
     setIncomingCall(null);
+    const permissionGranted = await ensureCallMicrophonePermission();
+    if (!permissionGranted) {
+      await respondToCallInvitation(invitation.id, "rejected");
+      if (Platform.OS !== "web") RNCallKeep.endCall(invitation.call_id);
+      Alert.alert("Microphone permission needed", "Allow microphone access to answer Sampark calls.");
+      return;
+    }
     const timeout = callTimeouts.current.get(invitation.id);
     if (timeout) clearTimeout(timeout);
     callTimeouts.current.delete(invitation.id);
@@ -359,8 +372,7 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
         foregroundService: {
           channelId: "sampark-calls",
           channelName: "Sampark calls",
-          notificationTitle: "Sampark call in progress",
-          notificationIcon: "ic_launcher"
+          notificationTitle: "Sampark call in progress"
         }
       }
     }).then(() => {
@@ -588,6 +600,11 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
 
   async function startCall(video: boolean) {
     if (!activeChat || callLoading) return;
+    const permissionGranted = await ensureCallMicrophonePermission();
+    if (!permissionGranted) {
+      Alert.alert("Microphone permission needed", "Allow microphone access before starting a Sampark call.");
+      return;
+    }
     setCallLoading(true);
     const invitationResult = await createCallInvitations(activeChat.id, userId, video);
     if (invitationResult.error || !invitationResult.data) {
