@@ -3,3 +3,6 @@ verify_jwt = false
 
 [functions.create-call-token]
 verify_jwt = true
+
+[functions.send-call-notification]
+verify_jwt = false
