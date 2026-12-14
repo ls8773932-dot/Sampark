@@ -15,7 +15,7 @@ import * as Notifications from "expo-notifications";
 import Constants from "expo-constants";
 import { registerGlobals } from "@livekit/react-native";
 import CallRoomScreen from "./src/components/CallRoomScreen";
-import { createCallCredentials, createCallInvitations, endCallInvitations, getCallInvitation, respondToCallInvitation, type CallCredentials, type CallInvitation } from "./src/lib/calls";
+import { createCallCredentials, createCallInvitations, endCallInvitations, getCallInvitation, loadCallHistory, respondToCallInvitation, type CallCredentials, type CallHistoryRow, type CallInvitation } from "./src/lib/calls";
 
 registerGlobals();
 
@@ -131,6 +131,9 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
   const [activeCallId, setActiveCallId] = useState<string | null>(null);
   const handledCallIds = useRef<Set<string>>(new Set());
   const [callLoading, setCallLoading] = useState(false);
+  const [activeTab, setActiveTab] = useState<"chats" | "calls">("chats");
+  const [callHistory, setCallHistory] = useState<Array<{ callId: string; title: string; video: boolean; status: string; createdAt: string; outgoing: boolean }>>([]);
+  const [loadingCallHistory, setLoadingCallHistory] = useState(false);
   const handledNotificationIds = useRef<Set<string>>(new Set());
 
   useEffect(() => {
@@ -192,6 +195,46 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
   }
 
   useEffect(() => { refreshChats(); }, [userId]);
+
+  async function refreshCallHistory() {
+    setLoadingCallHistory(true);
+    const result = await loadCallHistory(userId);
+    if (result.error) {
+      Alert.alert("Could not load call history", result.error.message);
+      setLoadingCallHistory(false);
+      return;
+    }
+    const rows = (result.data ?? []) as CallHistoryRow[];
+    const peerIds = Array.from(new Set(rows.map((row) => row.caller_id === userId ? row.recipient_id : row.caller_id)));
+    const conversationIds = Array.from(new Set(rows.map((row) => row.conversation_id)));
+    const [profilesResult, conversationsResult] = await Promise.all([
+      peerIds.length ? supabase.from("profiles").select("id,display_name").in("id", peerIds) : Promise.resolve({ data: [], error: null }),
+      conversationIds.length ? supabase.from("conversations").select("id,title,is_group").in("id", conversationIds) : Promise.resolve({ data: [], error: null })
+    ]);
+    if (profilesResult.error) console.warn("Call history profile lookup failed:", profilesResult.error.message);
+    if (conversationsResult.error) console.warn("Call history conversation lookup failed:", conversationsResult.error.message);
+    const names = new Map((profilesResult.data ?? []).map((profile: { id: string; display_name: string | null }) => [profile.id, profile.display_name || "Sampark user"]));
+    const conversations = new Map((conversationsResult.data ?? []).map((conversation: { id: string; title: string | null; is_group: boolean }) => [conversation.id, conversation]));
+    const grouped = new Map<string, { callId: string; title: string; video: boolean; status: string; createdAt: string; outgoing: boolean }>();
+    const statusRank: Record<string, number> = { accepted: 6, ended: 5, rejected: 4, missed: 3, cancelled: 2, ringing: 1 };
+    for (const row of rows) {
+      const conversation = conversations.get(row.conversation_id);
+      const peerId = row.caller_id === userId ? row.recipient_id : row.caller_id;
+      const title = conversation?.is_group ? (conversation.title || "Group call") : (names.get(peerId) || "Sampark user");
+      const existing = grouped.get(row.call_id);
+      if (!existing) {
+        grouped.set(row.call_id, { callId: row.call_id, title, video: row.video, status: row.status, createdAt: row.created_at, outgoing: row.caller_id === userId });
+      } else if ((statusRank[row.status] || 0) > (statusRank[existing.status] || 0)) {
+        existing.status = row.status;
+      }
+    }
+    setCallHistory(Array.from(grouped.values()).sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
+    setLoadingCallHistory(false);
+  }
+
+  useEffect(() => {
+    if (activeTab === "calls") void refreshCallHistory();
+  }, [activeTab, userId]);
 
   async function acceptIncomingCall(invitation: CallInvitation) {
     const response = await respondToCallInvitation(invitation.id, "accepted");
@@ -506,6 +549,7 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
         <View><Text style={styles.brand}>Sampark</Text><Text style={styles.tagline}>Namaste, {displayName}</Text></View>
         <View style={styles.headerActions}><Pressable onPress={() => { setGroupMode(!groupMode); setSelectedPeople([]); setGroupTitle(""); setSearch(""); }}><Text style={styles.groupButton}>{groupMode ? "Cancel" : "+ Group"}</Text></Pressable><Pressable onPress={onSignOut}><Text style={styles.signOut}>Sign out</Text></Pressable></View>
       </View>
+      {activeTab === "chats" ? <>
       <View style={styles.search}><TextInput value={search} onChangeText={setSearch} placeholder="Search people by name..." placeholderTextColor="#8A94A6" style={styles.searchInput} autoCapitalize="none" /></View>
       {groupMode ? <View style={styles.groupPanel}><TextInput value={groupTitle} onChangeText={setGroupTitle} placeholder="Group name" placeholderTextColor="#8A94A6" style={styles.groupTitleInput} /><Text style={styles.groupHint}>Select people to add ({selectedPeople.length} selected)</Text><Pressable onPress={handleCreateGroup} style={styles.createGroupButton}><Text style={styles.createGroupText}>Create group</Text></Pressable></View> : null}
       {search.trim() ? <>
@@ -525,8 +569,33 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
           </Pressable>)}
           {chats.length === 0 ? <View style={styles.empty}><View style={styles.emptyIcon}><Text style={styles.emptyIconText}>✉</Text></View><Text style={styles.emptyTitle}>No chats yet</Text><Text style={styles.emptyText}>Search for someone's display name above to start a private conversation.</Text></View> : null}
         </ScrollView>}
+      </> : <>
+        <View style={styles.sectionRow}>
+          <Text style={styles.sectionTitle}>Recent calls</Text>
+          <Pressable onPress={refreshCallHistory}><Text style={styles.groupButton}>Refresh</Text></Pressable>
+        </View>
+        {loadingCallHistory ? <ActivityIndicator color="#1D6B58" style={styles.loader} /> : <ScrollView contentContainerStyle={styles.chatList}>
+          {callHistory.map((call) => (
+            <View key={call.callId} style={styles.personRow}>
+              <View style={[styles.avatar, call.outgoing ? styles.outgoingCallAvatar : styles.incomingCallAvatar]}>
+                <Text style={styles.avatarText}>{call.video ? "▣" : "☎"}</Text>
+              </View>
+              <View style={styles.personCopy}>
+                <Text style={styles.personName}>{call.title}</Text>
+                <Text style={styles.personHint}>{call.outgoing ? "Outgoing" : "Incoming"} · {call.video ? "Video" : "Voice"} · {call.status.charAt(0).toUpperCase() + call.status.slice(1)}</Text>
+                <Text style={styles.callDate}>{new Date(call.createdAt).toLocaleString()}</Text>
+              </View>
+            </View>
+          ))}
+          {callHistory.length === 0 ? <View style={styles.empty}><View style={styles.emptyIcon}><Text style={styles.emptyIconText}>☎</Text></View><Text style={styles.emptyTitle}>No calls yet</Text><Text style={styles.emptyText}>Your voice and video call history will appear here.</Text></View> : null}
+        </ScrollView>}
       </>}
-      <View style={styles.bottomNav}><Text style={styles.activeTab}>●  Chats</Text><Text style={styles.tab}>◉  Updates</Text><Text style={styles.tab}>▦  Communities</Text><Text style={styles.tab}>◎  Calls</Text></View>
+      <View style={styles.bottomNav}>
+        <Pressable onPress={() => { setActiveTab("chats"); setSearch(""); }}><Text style={activeTab === "chats" ? styles.activeTab : styles.tab}>●  Chats</Text></Pressable>
+        <Text style={styles.tab}>◉  Updates</Text>
+        <Text style={styles.tab}>▦  Communities</Text>
+        <Pressable onPress={() => { setActiveTab("calls"); setSearch(""); setGroupMode(false); }}><Text style={activeTab === "calls" ? styles.activeTab : styles.tab}>◎  Calls</Text></Pressable>
+      </View>
     </SafeAreaView>
   );
 }
@@ -571,6 +640,9 @@ const styles = StyleSheet.create({
   personRow: { flexDirection: "row", alignItems: "center", paddingHorizontal: 20, paddingVertical: 13 },
   avatar: { width: 50, height: 50, borderRadius: 17, backgroundColor: "#DDEBFF", alignItems: "center", justifyContent: "center" },
   avatarText: { fontSize: 20, fontWeight: "700", color: "#25466F" },
+  outgoingCallAvatar: { backgroundColor: "#DDF3E6" },
+  incomingCallAvatar: { backgroundColor: "#FCE9E9" },
+  callDate: { color: "#9AA3B1", fontSize: 11, marginTop: 4 },
   personCopy: { flex: 1, marginLeft: 13, paddingBottom: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: "#E2E6EE" },
   personName: { color: "#1E2B3D", fontWeight: "700", fontSize: 15 },
   personHint: { color: "#7C8798", fontSize: 12, marginTop: 5 },
