@@ -131,6 +131,7 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
   const [callCredentials, setCallCredentials] = useState<CallCredentials | null>(null);
   const [activeCallId, setActiveCallId] = useState<string | null>(null);
   const [activeCallOutgoing, setActiveCallOutgoing] = useState(false);
+  const [systemCallMuted, setSystemCallMuted] = useState(false);
   const [nativeCallUiReady, setNativeCallUiReady] = useState(false);
   const nativeCallUiReadyRef = useRef(false);
   const activeCallIdRef = useRef<string | null>(null);
@@ -271,6 +272,7 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
     setActiveCallId(invitation.call_id);
     activeCallIdRef.current = invitation.call_id;
     setActiveCallOutgoing(false);
+    setSystemCallMuted(false);
     setCallCredentials(credentials.data);
   }
 
@@ -316,6 +318,10 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
       if (!result.error && result.data?.status === "ringing") {
         await acceptIncomingCall(result.data as CallInvitation);
       }
+    });
+
+    const muteSubscription = RNCallKeep.addEventListener("didPerformSetMutedCallAction", ({ muted, callUUID }) => {
+      if (activeCallIdRef.current === callUUID) setSystemCallMuted(muted);
     });
 
     const endSubscription = RNCallKeep.addEventListener("endCall", async ({ callUUID }) => {
@@ -380,6 +386,7 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
       alive = false;
       answerSubscription.remove();
       endSubscription.remove();
+      muteSubscription.remove();
     };
   }, [userId]);
 
@@ -401,7 +408,26 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
         event: "INSERT", schema: "public", table: "call_invitations",
         filter: "recipient_id=eq." + userId
       }, (payload) => {
-        showIncomingCall(payload.new as CallInvitation);
+        void showIncomingCall(payload.new as CallInvitation);
+      })
+      .on("postgres_changes", {
+        event: "UPDATE", schema: "public", table: "call_invitations",
+        filter: "recipient_id=eq." + userId
+      }, (payload) => {
+        const updated = payload.new as CallInvitation;
+        if (updated.status === "ringing" || updated.status === "accepted") return;
+        const timeout = callTimeouts.current.get(updated.id);
+        if (timeout) clearTimeout(timeout);
+        callTimeouts.current.delete(updated.id);
+        setIncomingCall((current) => current?.id === updated.id ? null : current);
+        if (Platform.OS !== "web" && nativeCallUiReadyRef.current) {
+          RNCallKeep.reportEndCallWithUUID(updated.call_id, updated.status === "missed" ? 3 : 2);
+        }
+        if (activeCallIdRef.current === updated.call_id) {
+          activeCallIdRef.current = null;
+          setActiveCallId(null);
+          setCallCredentials(null);
+        }
       })
       .subscribe();
     return () => { supabase.removeChannel(channel); };
@@ -589,6 +615,7 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
     setActiveCallId(invitationResult.data);
     activeCallIdRef.current = invitationResult.data;
     setActiveCallOutgoing(true);
+    setSystemCallMuted(false);
     setCallCredentials(result.data);
   }
 
@@ -636,6 +663,7 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
   if (callCredentials) {
     return <CallRoomScreen
       credentials={callCredentials}
+      systemMuted={systemCallMuted}
       onConnected={() => {
         if (!activeCallId) return;
         if (Platform.OS === "ios" && activeCallOutgoing) RNCallKeep.reportConnectedOutgoingCallWithUUID(activeCallId);
