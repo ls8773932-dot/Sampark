@@ -131,6 +131,12 @@ create policy "Members can send own messages"
     and public.is_conversation_member(conversation_id, auth.uid())
   );
 
+-- Allow the sender to roll back a message if its attachment upload fails.
+drop policy if exists "Users can delete own messages" on public.messages;
+create policy "Users can delete own messages"
+  on public.messages for delete to authenticated
+  using (sender_id = auth.uid());
+
 -- Create a profile automatically after each new auth signup.
 create or replace function public.handle_new_user()
 returns trigger
@@ -338,6 +344,15 @@ drop policy if exists "Members can upload own chat media" on storage.objects;
 create policy "Members can upload own chat media"
   on storage.objects for insert to authenticated
   with check (
+    bucket_id = 'sampark-chat-media'
+    and (storage.foldername(name))[2] = auth.uid()::text
+    and public.is_conversation_member((storage.foldername(name))[1]::uuid, auth.uid())
+  );
+
+drop policy if exists "Members can delete own chat media" on storage.objects;
+create policy "Members can delete own chat media"
+  on storage.objects for delete to authenticated
+  using (
     bucket_id = 'sampark-chat-media'
     and (storage.foldername(name))[2] = auth.uid()::text
     and public.is_conversation_member((storage.foldername(name))[1]::uuid, auth.uid())
