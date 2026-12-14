@@ -11,6 +11,15 @@
     },
     "android": {
       "package": "com.sampark.chat"
-    }
+    },
+    "plugins": [
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Sampark needs photo library access so you can share photos and videos in chats.",
+          "microphonePermission": false
+        }
+      ]
+    ]
   }
 }
