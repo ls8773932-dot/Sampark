@@ -144,6 +144,7 @@ create trigger on_auth_user_created
 do $$
 begin
   alter publication supabase_realtime add table public.messages;
+  alter publication supabase_realtime add table public.call_invitations;
 exception when duplicate_object then
   null;
 when undefined_object then
