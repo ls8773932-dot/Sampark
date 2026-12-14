@@ -1,2 +1,5 @@
 [functions.send-chat-notification]
 verify_jwt = false
+
+[functions.create-call-token]
+verify_jwt = true
