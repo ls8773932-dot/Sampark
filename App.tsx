@@ -1,13 +1,16 @@
 import React, { useEffect, useState } from "react";
 import {
-  ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable,
+  ActivityIndicator, Alert, Image, KeyboardAvoidingView, Linking, Platform, Pressable,
   SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, TextInput, View
 } from "react-native";
 import type { Session } from "@supabase/supabase-js";
 import { signIn, signOut, signUp } from "./src/lib/auth";
 import { isSupabaseConfigured, supabase } from "./src/lib/supabase";
 import { createGroupChat, findPeople, loadChats, loadMessages, sendMessage, startDirectChat } from "./src/lib/chat";
-import type { ChatSummary, Person } from "./src/lib/chat";
+import { loadChatAttachments, uploadChatAttachment } from "./src/lib/chat";
+import type { ChatAttachment, ChatSummary, Person } from "./src/lib/chat";
+import * as ImagePicker from "expo-image-picker";
+import * as DocumentPicker from "expo-document-picker";
 
 type MessageRow = { id: string; conversation_id: string; sender_id: string; body: string; created_at: string };
 
@@ -101,6 +104,7 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
   const [search, setSearch] = useState("");
   const [activeChat, setActiveChat] = useState<ChatSummary | null>(null);
   const [messages, setMessages] = useState<MessageRow[]>([]);
+  const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
   const [draft, setDraft] = useState("");
   const [loadingChats, setLoadingChats] = useState(true);
   const [sending, setSending] = useState(false);
@@ -119,6 +123,8 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
     const result = await loadMessages(conversationId);
     if (result.error) Alert.alert("Could not load messages", result.error.message);
     else setMessages((result.data ?? []) as MessageRow[]);
+    const files = await loadChatAttachments(conversationId);
+    if (!files.error) setAttachments(files.data);
   }
 
   useEffect(() => { refreshChats(); }, [userId]);
@@ -202,6 +208,33 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
     await refreshChats();
   }
 
+  async function sendPickedFile(asset: { uri: string; name: string; mimeType: string; size: number }) {
+    if (!activeChat || sending) return;
+    setSending(true);
+    const result = await uploadChatAttachment(activeChat.id, userId, asset);
+    setSending(false);
+    if (result.error) Alert.alert("Upload failed", result.error.message);
+    else { await refreshMessages(activeChat.id); await refreshChats(); }
+  }
+
+  async function pickMedia() {
+    if (!activeChat) return;
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) { Alert.alert("Permission needed", "Allow photo library access to share photos and videos."); return; }
+    const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images", "videos"], allowsEditing: false, quality: 0.85 });
+    if (picked.canceled || !picked.assets[0]) return;
+    const asset = picked.assets[0];
+    await sendPickedFile({ uri: asset.uri, name: asset.fileName || (asset.type === "video" ? "video.mp4" : "photo.jpg"), mimeType: asset.mimeType || (asset.type === "video" ? "video/mp4" : "image/jpeg"), size: asset.fileSize || 0 });
+  }
+
+  async function pickDocument() {
+    if (!activeChat) return;
+    const picked = await DocumentPicker.getDocumentAsync({ type: ["application/pdf", "text/plain"], copyToCacheDirectory: true, multiple: false });
+    if (picked.canceled || !picked.assets[0]) return;
+    const asset = picked.assets[0];
+    await sendPickedFile({ uri: asset.uri, name: asset.name, mimeType: asset.mimeType || "application/pdf", size: asset.size || 0 });
+  }
+
   async function handleSend() {
     const body = draft.trim();
     if (!activeChat || !body || sending) return;
@@ -229,12 +262,21 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
             const mine = message.sender_id === userId;
             return <View key={message.id} style={[styles.bubble, mine ? styles.myBubble : styles.theirBubble]}>
               <Text style={[styles.bubbleText, mine && styles.myBubbleText]}>{message.body}</Text>
+              {attachments.filter((file) => file.message_id === message.id).map((file) => (
+                <Pressable key={file.id} onPress={() => file.signedUrl && Linking.openURL(file.signedUrl)} style={styles.attachment}>
+                  {file.mime_type.startsWith("image/") && file.signedUrl
+                    ? <Image source={{ uri: file.signedUrl }} style={styles.attachmentImage} resizeMode="cover" />
+                    : <Text style={[styles.attachmentLabel, mine && styles.myBubbleText]}>📎 {file.file_name} · Open</Text>}
+                </Pressable>
+              ))}
               <Text style={[styles.messageTime, mine && styles.myMessageTime]}>{new Date(message.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</Text>
             </View>;
           })}
         </ScrollView>
         <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined}>
           <View style={styles.composer}>
+            <Pressable onPress={pickMedia} disabled={sending} style={styles.attachButton}><Text style={styles.attachButtonText}>＋</Text></Pressable>
+            <Pressable onPress={pickDocument} disabled={sending} style={styles.attachButton}><Text style={styles.attachButtonText}>▤</Text></Pressable>
             <TextInput value={draft} onChangeText={setDraft} placeholder="Write a message..." placeholderTextColor="#8993A4" style={styles.composerInput} multiline />
             <Pressable onPress={handleSend} disabled={sending || !draft.trim()} style={[styles.sendButton, (!draft.trim() || sending) && styles.disabled]}>
               {sending ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.sendText}>➤</Text>}
@@ -337,6 +379,11 @@ const styles = StyleSheet.create({
   messageTime: { color: "#929BAA", fontSize: 10, alignSelf: "flex-end", marginTop: 4 },
   myMessageTime: { color: "#D5E8E2" },
   composer: { flexDirection: "row", alignItems: "flex-end", padding: 10, backgroundColor: "#FFFFFF", borderTopWidth: 1, borderTopColor: "#E9ECF2" },
+  attachButton: { width: 36, height: 44, alignItems: "center", justifyContent: "center" },
+  attachButtonText: { color: "#1D6B58", fontSize: 24, fontWeight: "700" },
+  attachment: { marginTop: 8 },
+  attachmentImage: { width: 210, height: 160, borderRadius: 10 },
+  attachmentLabel: { color: "#315E91", fontWeight: "700", paddingVertical: 5 },
   composerInput: { flex: 1, maxHeight: 110, minHeight: 44, backgroundColor: "#F0F2F7", borderRadius: 18, paddingHorizontal: 15, paddingVertical: 11, color: "#1D2A3B" },
   sendButton: { width: 44, height: 44, borderRadius: 15, backgroundColor: "#1D6B58", alignItems: "center", justifyContent: "center", marginLeft: 9 },
   sendText: { color: "#FFFFFF", fontSize: 20 },
