@@ -86,3 +86,11 @@ export async function sendMessage(conversationId: string, senderId: string, body
     body: body.trim()
   });
 }
+
+
+export async function createGroupChat(groupTitle: string, memberIds: string[]) {
+  return supabase.rpc("create_group_conversation", {
+    group_title: groupTitle.trim(),
+    member_ids: memberIds
+  });
+}
