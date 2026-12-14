@@ -36,9 +36,11 @@ Sampark is a cross-platform messaging app starter for Android and iOS, built wit
 - Create named groups and select registered members (2–100 people).
 - Store attachment metadata in a dedicated table.
 - Create a private Supabase Storage bucket with member-scoped upload/read policies.
+- Pick and upload photos/videos from the device library and PDF/text documents from the file picker (50 MB maximum).
+- Display uploaded images inline and open other attachments through short-lived signed links.
 
 ## Next milestones
-1. Add native photo, video, and document picker/upload screens.
-2. Push notifications.
-4. Audited end-to-end encryption and voice/video calling.
-5. Hindi and other Indian-language localization.
+1. Push notifications.
+2. Attachment thumbnails for video and in-app document preview.
+3. Audited end-to-end encryption and secure voice/video calling.
+4. Hindi and other Indian-language localization.
