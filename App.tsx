@@ -205,7 +205,7 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
       const chat = chatsResult.data.find((item) => item.id === invitation.conversation_id);
       if (chat) setActiveChat(chat);
     }
-    const credentials = await createCallCredentials(invitation.conversation_id, invitation.video);
+    const credentials = await createCallCredentials(invitation.conversation_id, invitation.video, invitation.call_id);
     if (credentials.error || !credentials.data) {
       Alert.alert("Call unavailable", credentials.error?.message || "Could not join this call.");
       return;
@@ -400,7 +400,7 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
       Alert.alert("Call unavailable", invitationResult.error?.message || "Could not invite conversation members.");
       return;
     }
-    const result = await createCallCredentials(activeChat.id, video);
+    const result = await createCallCredentials(activeChat.id, video, invitationResult.data);
     setCallLoading(false);
     if (result.error || !result.data) {
       await endCallInvitations(invitationResult.data, "cancelled");
