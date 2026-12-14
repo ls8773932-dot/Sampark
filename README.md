@@ -19,7 +19,7 @@ Continuous integration runs `npm run check` on pushes and pull requests to `main
 5. Copy `.env.example` to `.env`.
 6. Set `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY` to your Supabase project URL and publishable/anon key.
 7. Start the app with `npx expo start`.
-8. Open it with Expo Go or a development build.
+8. Open it in a custom development build. Expo Go is not supported because Sampark imports native LiveKit and CallKeep modules.
 
 ## Important security notes
 - Never put a Supabase service-role key in the mobile app or commit it to GitHub.
