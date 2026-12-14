@@ -149,3 +149,56 @@ exception when duplicate_object then
 when undefined_object then
   raise notice 'Create the supabase_realtime publication in Supabase if it is unavailable.';
 end $$;
+
+
+-- Create or return a one-to-one conversation for the signed-in user and target.
+create or replace function public.create_direct_conversation(target_user_id uuid)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  current_user_id uuid := auth.uid();
+  existing_conversation_id uuid;
+  new_conversation_id uuid;
+begin
+  if current_user_id is null then
+    raise exception 'Authentication required';
+  end if;
+  if target_user_id is null or target_user_id = current_user_id then
+    raise exception 'Choose another valid user';
+  end if;
+  if not exists (select 1 from auth.users u where u.id = target_user_id) then
+    raise exception 'User not found';
+  end if;
+
+  select c.id into existing_conversation_id
+  from public.conversations c
+  where c.is_group = false
+    and exists (
+      select 1 from public.conversation_members cm
+      where cm.conversation_id = c.id and cm.user_id = current_user_id
+    )
+    and exists (
+      select 1 from public.conversation_members cm
+      where cm.conversation_id = c.id and cm.user_id = target_user_id
+    )
+  limit 1;
+
+  if existing_conversation_id is not null then
+    return existing_conversation_id;
+  end if;
+
+  insert into public.conversations (created_by, is_group)
+  values (current_user_id, false)
+  returning id into new_conversation_id;
+
+  insert into public.conversation_members (conversation_id, user_id)
+  values (new_conversation_id, current_user_id), (new_conversation_id, target_user_id);
+
+  return new_conversation_id;
+end;
+$$;
+
+grant execute on function public.create_direct_conversation(uuid) to authenticated;
