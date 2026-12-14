@@ -44,10 +44,11 @@ export default function App() {
   useEffect(() => {
     let mounted = true;
     supabase.auth.getSession().then(({ data }) => {
-      if (mounted) {
-        setSession(data.session);
-        setLoading(false);
-      }
+      if (mounted) setSession(data.session);
+    }).catch((error) => {
+      console.warn("Could not restore the saved session:", error);
+    }).finally(() => {
+      if (mounted) setLoading(false);
     });
     const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => setSession(nextSession));
     return () => {
@@ -61,22 +62,39 @@ export default function App() {
       Alert.alert("Setup required", "Add your Supabase URL and publishable/anon key to a local .env file, then restart Expo.");
       return;
     }
-    if (!email.trim() || !password) {
+    const normalizedEmail = email.trim();
+    if (!normalizedEmail || !password) {
       Alert.alert("Details needed", "Enter your email and password.");
+      return;
+    }
+    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(normalizedEmail)) {
+      Alert.alert("Invalid email", "Enter a valid email address.");
       return;
     }
     if (registerMode && !name.trim()) {
       Alert.alert("Name needed", "Enter the name you want people to see.");
       return;
     }
+    if (registerMode && password.length < 6) {
+      Alert.alert("Password too short", "Use at least 6 characters for your password.");
+      return;
+    }
     setBusy(true);
-    const result = registerMode ? await signUp(name, email, password) : await signIn(email, password);
-    setBusy(false);
-    if (result.error) {
-      Alert.alert(registerMode ? "Registration failed" : "Login failed", result.error.message);
-    } else if (registerMode && !result.data.session) {
-      Alert.alert("Check your email", "Confirm your email address, then come back and log in.");
-      setRegisterMode(false);
+    try {
+      const result = registerMode
+        ? await signUp(name, normalizedEmail, password)
+        : await signIn(normalizedEmail, password);
+      if (result.error) {
+        Alert.alert(registerMode ? "Registration failed" : "Login failed", result.error.message);
+      } else if (registerMode && !result.data.session) {
+        Alert.alert("Check your email", "Confirm your email address, then come back and log in.");
+        setRegisterMode(false);
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Please check your connection and try again.";
+      Alert.alert("Could not connect", message);
+    } finally {
+      setBusy(false);
     }
   }
 
