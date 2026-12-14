@@ -68,9 +68,9 @@ The LiveKit API secret is used only by the Edge Function. Never expose it in Exp
 - The Calls tab lists recent voice/video calls, direction, status, and date.
 - Group calls are consolidated into one history row per call ID.
 - Call history reads the caller/recipient invitation records visible to the signed-in account.
-- Unanswered invitations expire after 45 seconds. Expired ringing records are marked missed by a secure Supabase RPC when the app is active again; acceptance is also rejected after expiry.
+- Unanswered invitations expire after 45 seconds. The app rejects late acceptance, and a Supabase Cron job marks expired ringing records as missed every minute even when all phones are offline. Enable the `pg_cron` extension under Dashboard → Integrations → Cron before running `supabase/schema.sql` if it is not already enabled. The job is named `sampark-expire-stale-calls`; monitor its runs in the Cron dashboard.
 
 ## Next milestones
-1. Native full-screen ringing UI (CallKit on iOS / Android ConnectionService), server-scheduled missed-call processing when no client is online, simultaneous-call handling, and call lifecycle cleanup.
+1. Native OS-level full-screen ringing UI (CallKit on iOS / Android ConnectionService), simultaneous-call handling, and call lifecycle cleanup.
 2. Attachment thumbnails for video and in-app document preview.
 3. Audited end-to-end encryption and Hindi/other Indian-language localization.
