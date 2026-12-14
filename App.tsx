@@ -11,6 +11,17 @@ import { loadChatAttachments, uploadChatAttachment } from "./src/lib/chat";
 import type { ChatAttachment, ChatSummary, Person } from "./src/lib/chat";
 import * as ImagePicker from "expo-image-picker";
 import * as DocumentPicker from "expo-document-picker";
+import * as Notifications from "expo-notifications";
+import Constants from "expo-constants";
+
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowBanner: true,
+    shouldShowList: true,
+    shouldPlaySound: true,
+    shouldSetBadge: true
+  })
+});
 
 type MessageRow = { id: string; conversation_id: string; sender_id: string; body: string; created_at: string };
 
@@ -128,6 +139,50 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
   }
 
   useEffect(() => { refreshChats(); }, [userId]);
+
+  useEffect(() => {
+    let active = true;
+    async function registerPushToken() {
+      try {
+        if (Platform.OS === "web") return;
+        const permission = await Notifications.getPermissionsAsync();
+        let status = permission.status;
+        if (status !== "granted") {
+          const requested = await Notifications.requestPermissionsAsync();
+          status = requested.status;
+        }
+        if (status !== "granted" || !active) return;
+        if (Platform.OS === "android") {
+          await Notifications.setNotificationChannelAsync("messages", {
+            name: "Messages",
+            importance: Notifications.AndroidImportance.HIGH,
+            vibrationPattern: [0, 250, 250, 250],
+            lightColor: "#1D6B58"
+          });
+        }
+        const projectId = Constants.easConfig?.projectId ||
+          Constants.expoConfig?.extra?.eas?.projectId ||
+          process.env.EXPO_PUBLIC_EAS_PROJECT_ID;
+        if (!projectId || projectId === "REPLACE_WITH_EAS_PROJECT_ID") {
+          console.warn("Set the EAS project ID in app.json before registering push notifications.");
+          return;
+        }
+        const token = (await Notifications.getExpoPushTokenAsync({ projectId })).data;
+        if (!active || !token) return;
+        const saved = await supabase.from("device_push_tokens").upsert({
+          user_id: userId,
+          expo_push_token: token,
+          platform: Platform.OS
+        }, { onConflict: "expo_push_token" });
+        if (saved.error) console.warn("Push token registration failed:", saved.error.message);
+      } catch (error) {
+        console.warn("Push notification setup failed:", error);
+      }
+    }
+    registerPushToken();
+    const received = Notifications.addNotificationReceivedListener(() => refreshChats());
+    return () => { active = false; received.remove(); };
+  }, [userId]);
 
   useEffect(() => {
     let alive = true;
