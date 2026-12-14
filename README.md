@@ -68,8 +68,9 @@ The LiveKit API secret is used only by the Edge Function. Never expose it in Exp
 - The Calls tab lists recent voice/video calls, direction, status, and date.
 - Group calls are consolidated into one history row per call ID.
 - Call history reads the caller/recipient invitation records visible to the signed-in account.
+- Unanswered invitations expire after 45 seconds. Expired ringing records are marked missed by a secure Supabase RPC when the app is active again; acceptance is also rejected after expiry.
 
 ## Next milestones
-1. Native full-screen ringing UI, call timeouts/missed-call automation, simultaneous-call handling, and call lifecycle cleanup.
+1. Native full-screen ringing UI (CallKit on iOS / Android ConnectionService), server-scheduled missed-call processing when no client is online, simultaneous-call handling, and call lifecycle cleanup.
 2. Attachment thumbnails for video and in-app document preview.
 3. Audited end-to-end encryption and Hindi/other Indian-language localization.
