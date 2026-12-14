@@ -411,8 +411,16 @@ begin
     raise exception 'Invalid call response';
   end if;
   update public.call_invitations
+    set status = 'missed', updated_at = now()
+    where id = invitation_id and recipient_id = auth.uid()
+      and status = 'ringing'
+      and created_at <= now() - interval '45 seconds';
+
+  update public.call_invitations
     set status = response, updated_at = now()
-    where id = invitation_id and recipient_id = auth.uid() and status = 'ringing';
+    where id = invitation_id and recipient_id = auth.uid()
+      and status = 'ringing'
+      and created_at > now() - interval '45 seconds';
   get diagnostics changed = row_count;
   return changed = 1;
 end;
@@ -442,6 +450,28 @@ $;
 
 grant execute on function public.respond_to_call_invitation(uuid, text) to authenticated;
 grant execute on function public.end_call_invitations(uuid, text) to authenticated;
+
+-- Invitations that are not answered within 45 seconds become missed.
+create or replace function public.expire_stale_call_invitations()
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+  changed integer;
+begin
+  if auth.uid() is null then raise exception 'Authentication required'; end if;
+  update public.call_invitations
+    set status = 'missed', updated_at = now()
+    where status = 'ringing'
+      and created_at <= now() - interval '45 seconds';
+  get diagnostics changed = row_count;
+  return changed;
+end;
+$;
+
+grant execute on function public.expire_stale_call_invitations() to authenticated;
 
 
 -- Ensure call invitations are added even if messages were already published.
