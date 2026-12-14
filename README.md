@@ -23,7 +23,7 @@ Sampark is a cross-platform messaging app starter for Android and iOS, built wit
 - Never put a Supabase service-role key in the mobile app or commit it to GitHub.
 - The mobile app may contain only the project's publishable/anon key; access is controlled by Row Level Security.
 - The included schema is an initial development baseline, not a production security certification.
-- End-to-end encryption, comprehensive media validation, abuse reporting, blocking, rate limits, and secure voice/video calling are not implemented yet.
+- End-to-end encryption, comprehensive media validation, abuse reporting, blocking, incoming-call ringing/acceptance, and production-ready call lifecycle controls are not implemented yet. The current calling work is an initial LiveKit room connection foundation.
 - Do not use this starter for sensitive real-world conversations until the security model has been independently reviewed.
 
 ## Implemented messaging foundation
@@ -49,7 +49,19 @@ Sampark is a cross-platform messaging app starter for Android and iOS, built wit
 5. In Supabase Dashboard, create a Database Webhook for `public.messages`, event `INSERT`, pointing to `/functions/v1/send-chat-notification` and send header `x-sampark-webhook-secret` with the same secret value.
 6. Create a development build; remote push notifications do not work in Expo Go on Android.
 
+## Initial voice/video calling setup
+The app now includes LiveKit room UI, chat-level voice/video call actions, and a Supabase Edge Function that issues short-lived room tokens only after validating the signed-in user and conversation membership.
+
+1. Install native dependencies with `npm install`, then run `npx expo install --fix` and resolve any Expo compatibility warnings.
+2. Add these Supabase Edge Function secrets (never put them in the app or GitHub): `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `LIVEKIT_URL`, `LIVEKIT_API_KEY`, and `LIVEKIT_API_SECRET`.
+3. Deploy with `supabase functions deploy create-call-token`.
+4. Configure a LiveKit Cloud project or self-hosted LiveKit server and use its `wss://` server URL for `LIVEKIT_URL`.
+5. Build and install a native development build. LiveKit WebRTC does not run in Expo Go.
+6. Test with two signed-in accounts in the same conversation. A call room is joined when the other member starts the same call; incoming-call ringing and accept/reject notifications are a later milestone.
+
+The LiveKit API secret is used only by the Edge Function. Never expose it in Expo environment variables prefixed with `EXPO_PUBLIC_`.
+
 ## Next milestones
-1. Attachment thumbnails for video and in-app document preview.
-2. Audited end-to-end encryption and secure voice/video calling.
-3. Hindi and other Indian-language localization.
+1. Incoming call invitations, ringing, accept/reject, missed-call history, and call lifecycle cleanup.
+2. Attachment thumbnails for video and in-app document preview.
+3. Audited end-to-end encryption and Hindi/other Indian-language localization.
