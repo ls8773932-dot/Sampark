@@ -55,14 +55,14 @@ language sql
 stable
 security definer
 set search_path = ''
-as $
+as $$
   select exists (
     select 1
     from public.conversation_members cm
     where cm.conversation_id = _conversation_id
       and cm.user_id = _user_id
   );
-$;
+$$;
 
 create or replace function public.is_conversation_creator(_conversation_id uuid, _user_id uuid)
 returns boolean
@@ -70,14 +70,14 @@ language sql
 stable
 security definer
 set search_path = ''
-as $
+as $$
   select exists (
     select 1
     from public.conversations c
     where c.id = _conversation_id
       and c.created_by = _user_id
   );
-$;
+$$;
 
 -- Profiles: signed-in users can read profiles; users can only edit their own.
 drop policy if exists "Signed-in users can read profiles" on public.profiles;
