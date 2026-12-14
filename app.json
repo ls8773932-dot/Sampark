@@ -13,7 +13,8 @@
         "NSCameraUsageDescription": "Sampark needs camera access for video calls.",
         "UIBackgroundModes": [
           "audio",
-          "voip"
+          "voip",
+          "remote-notification"
         ]
       }
     },
@@ -42,7 +43,8 @@
         "expo-notifications",
         {
           "color": "#1D6B58",
-          "defaultChannel": "messages"
+          "defaultChannel": "messages",
+          "enableBackgroundRemoteNotifications": true
         }
       ],
       "@livekit/react-native-expo-plugin",
