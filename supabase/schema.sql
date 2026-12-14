@@ -48,6 +48,22 @@ alter table public.conversations enable row level security;
 alter table public.conversation_members enable row level security;
 alter table public.messages enable row level security;
 
+-- SECURITY DEFINER helper avoids recursive RLS checks on membership lookups.
+create or replace function public.is_conversation_member(_conversation_id uuid, _user_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $
+  select exists (
+    select 1
+    from public.conversation_members cm
+    where cm.conversation_id = _conversation_id
+      and cm.user_id = _user_id
+  );
+$;
+
 -- Profiles: signed-in users can read profiles; users can only edit their own.
 drop policy if exists "Signed-in users can read profiles" on public.profiles;
 create policy "Signed-in users can read profiles"
@@ -63,10 +79,7 @@ create policy "Users can update own profile"
 drop policy if exists "Members can read conversations" on public.conversations;
 create policy "Members can read conversations"
   on public.conversations for select to authenticated
-  using (exists (
-    select 1 from public.conversation_members cm
-    where cm.conversation_id = id and cm.user_id = auth.uid()
-  ));
+  using (public.is_conversation_member(id, auth.uid()));
 drop policy if exists "Users can create conversations" on public.conversations;
 create policy "Users can create conversations"
   on public.conversations for insert to authenticated
@@ -75,10 +88,7 @@ create policy "Users can create conversations"
 drop policy if exists "Members can read membership" on public.conversation_members;
 create policy "Members can read membership"
   on public.conversation_members for select to authenticated
-  using (exists (
-    select 1 from public.conversation_members mine
-    where mine.conversation_id = conversation_id and mine.user_id = auth.uid()
-  ));
+  using (public.is_conversation_member(conversation_id, auth.uid()));
 drop policy if exists "Creator can add initial members" on public.conversation_members;
 create policy "Creator can add initial members"
   on public.conversation_members for insert to authenticated
@@ -93,19 +103,13 @@ create policy "Creator can add initial members"
 drop policy if exists "Members can read messages" on public.messages;
 create policy "Members can read messages"
   on public.messages for select to authenticated
-  using (exists (
-    select 1 from public.conversation_members cm
-    where cm.conversation_id = conversation_id and cm.user_id = auth.uid()
-  ));
+  using (public.is_conversation_member(conversation_id, auth.uid()));
 drop policy if exists "Members can send own messages" on public.messages;
 create policy "Members can send own messages"
   on public.messages for insert to authenticated
   with check (
     sender_id = auth.uid()
-    and exists (
-      select 1 from public.conversation_members cm
-      where cm.conversation_id = conversation_id and cm.user_id = auth.uid()
-    )
+    and public.is_conversation_member(conversation_id, auth.uid())
   );
 
 -- Create a profile automatically after each new auth signup.
