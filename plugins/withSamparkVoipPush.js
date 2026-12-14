@@ -53,7 +53,8 @@ didReceiveIncomingPushWithPayload:(PKPushPayload *)payload
              forType:(PKPushType)type
 withCompletionHandler:(void (^)(void))completion {
   NSDictionary *data = payload.dictionaryPayload ?: @{};
-  NSString *pushType = [data[@"type"] isKindOfClass:[NSString class]] ? data[@"type"] : nil;\n  NSString *callId = [data[@"callId"] isKindOfClass:[NSString class]] ? data[@"callId"] : nil;
+  NSString *pushType = [data[@"type"] isKindOfClass:[NSString class]] ? data[@"type"] : nil;
+  NSString *callId = [data[@"callId"] isKindOfClass:[NSString class]] ? data[@"callId"] : nil;
   NSString *callerId = [data[@"callerId"] isKindOfClass:[NSString class]] ? data[@"callerId"] : @"Sampark";
   NSString *callerName = [data[@"callerName"] isKindOfClass:[NSString class]] ? data[@"callerName"] : @"Sampark user";
   NSString *invitationId = [data[@"callInvitationId"] isKindOfClass:[NSString class]] ? data[@"callInvitationId"] : nil;
