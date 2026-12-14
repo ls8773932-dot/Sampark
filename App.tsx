@@ -13,6 +13,11 @@ import * as ImagePicker from "expo-image-picker";
 import * as DocumentPicker from "expo-document-picker";
 import * as Notifications from "expo-notifications";
 import Constants from "expo-constants";
+import { registerGlobals } from "@livekit/react-native";
+import CallRoomScreen from "./src/components/CallRoomScreen";
+import { createCallCredentials, type CallCredentials } from "./src/lib/calls";
+
+registerGlobals();
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -122,6 +127,8 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
   const [groupMode, setGroupMode] = useState(false);
   const [groupTitle, setGroupTitle] = useState("");
   const [selectedPeople, setSelectedPeople] = useState<string[]>([]);
+  const [callCredentials, setCallCredentials] = useState<CallCredentials | null>(null);
+  const [callLoading, setCallLoading] = useState(false);
   const handledNotificationIds = useRef<Set<string>>(new Set());
 
   useEffect(() => {
@@ -307,6 +314,18 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
     await refreshChats();
   }
 
+  async function startCall(video: boolean) {
+    if (!activeChat || callLoading) return;
+    setCallLoading(true);
+    const result = await createCallCredentials(activeChat.id, video);
+    setCallLoading(false);
+    if (result.error || !result.data) {
+      Alert.alert("Call unavailable", result.error?.message || "Could not start this call. Check the call server setup.");
+      return;
+    }
+    setCallCredentials(result.data);
+  }
+
   async function sendPickedFile(asset: { uri: string; name: string; mimeType: string; size: number }) {
     if (!activeChat || sending) return;
     setSending(true);
@@ -348,6 +367,10 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
     }
   }
 
+  if (callCredentials) {
+    return <CallRoomScreen credentials={callCredentials} onEnd={() => setCallCredentials(null)} />;
+  }
+
   if (activeChat) {
     return (
       <SafeAreaView style={styles.safe}>
@@ -355,7 +378,12 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
         <View style={styles.chatHeader}>
           <Pressable onPress={() => { setActiveChat(null); refreshChats(); }}><Text style={styles.backText}>‹ Chats</Text></Pressable>
           <View style={styles.chatHeaderCopy}><Text style={styles.chatHeaderName}>{activeChat.title}</Text><Text style={styles.tagline}>Sampark conversation</Text></View>
+          <View style={styles.callActions}>
+            <Pressable disabled={callLoading} onPress={() => startCall(false)} style={styles.callAction}><Text style={styles.callActionText}>☎</Text></Pressable>
+            <Pressable disabled={callLoading} onPress={() => startCall(true)} style={styles.callAction}><Text style={styles.callActionText}>▣</Text></Pressable>
+          </View>
         </View>
+        {callLoading ? <View style={styles.callLoading}><ActivityIndicator color="#1D6B58" /><Text style={styles.callLoadingText}>Connecting call…</Text></View> : null}
         <ScrollView style={styles.messageList} contentContainerStyle={styles.messageContent}>
           {messages.length === 0 ? <Text style={styles.emptyText}>Say hello and start the conversation.</Text> : messages.map((message) => {
             const mine = message.sender_id === userId;
@@ -466,7 +494,12 @@ const styles = StyleSheet.create({
   loader: { marginTop: 30 },
   chatHeader: { paddingHorizontal: 18, paddingVertical: 14, flexDirection: "row", alignItems: "center", backgroundColor: "#FFFFFF", borderBottomWidth: 1, borderBottomColor: "#E9ECF2" },
   backText: { color: "#315E91", fontSize: 16, fontWeight: "700" },
-  chatHeaderCopy: { marginLeft: 18 },
+  chatHeaderCopy: { marginLeft: 18, flex: 1 },
+  callActions: { flexDirection: "row", gap: 8 },
+  callAction: { width: 38, height: 38, borderRadius: 13, backgroundColor: "#DDF3E6", alignItems: "center", justifyContent: "center" },
+  callActionText: { color: "#1D6B58", fontSize: 19, fontWeight: "800" },
+  callLoading: { padding: 10, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
+  callLoadingText: { color: "#1D6B58", fontSize: 12, fontWeight: "600" },
   chatHeaderName: { color: "#1D2A3B", fontWeight: "800", fontSize: 17 },
   messageList: { flex: 1 },
   messageContent: { padding: 16, flexGrow: 1, justifyContent: "flex-end" },
