@@ -39,6 +39,7 @@ Sampark is a cross-platform messaging app starter for Android and iOS, built wit
 - Pick and upload photos/videos from the device library and PDF/text documents from the file picker (50 MB maximum).
 - Display uploaded images inline and open other attachments through short-lived signed links.
 - Register Expo push tokens per signed-in device and handle foreground notifications.
+- Open the matching conversation when a user taps a push notification, including when the app is launched from a notification.
 
 ## Push notification deployment
 1. Replace `REPLACE_WITH_EAS_PROJECT_ID` in `app.json` with the project ID created by `eas init` (or set `EXPO_PUBLIC_EAS_PROJECT_ID`).
@@ -49,7 +50,6 @@ Sampark is a cross-platform messaging app starter for Android and iOS, built wit
 6. Create a development build; remote push notifications do not work in Expo Go on Android.
 
 ## Next milestones
-1. Notification tap-to-open chat navigation.
-2. Attachment thumbnails for video and in-app document preview.
-3. Audited end-to-end encryption and secure voice/video calling.
-4. Hindi and other Indian-language localization.
+1. Attachment thumbnails for video and in-app document preview.
+2. Audited end-to-end encryption and secure voice/video calling.
+3. Hindi and other Indian-language localization.
