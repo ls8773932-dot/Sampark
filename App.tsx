@@ -241,14 +241,21 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
   }, [userId]);
 
   useEffect(() => {
-    const subscription = Notifications.addNotificationResponseReceivedListener(async (response) => {
+    async function handleCallNotification(response: Notifications.NotificationResponse | null) {
+      if (!response) return;
       const invitationId = response.notification.request.content.data?.callInvitationId;
       if (typeof invitationId !== "string") return;
       const result = await getCallInvitation(invitationId);
       if (!result.error && result.data && result.data.status === "ringing") {
         showIncomingCall(result.data as CallInvitation);
       }
+    }
+    const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
+      void handleCallNotification(response);
     });
+    Notifications.getLastNotificationResponseAsync()
+      .then(handleCallNotification)
+      .catch((error) => console.warn("Could not read launch call notification:", error));
     return () => subscription.remove();
   }, [userId]);
 
