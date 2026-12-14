@@ -102,3 +102,8 @@ export async function loadCallHistory(userId: string) {
     .order("created_at", { ascending: false })
     .limit(100);
 }
+
+
+export async function expireStaleCallInvitations() {
+  return supabase.rpc("expire_stale_call_invitations");
+}
