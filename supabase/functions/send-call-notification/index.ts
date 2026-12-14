@@ -7,7 +7,7 @@ async function createApnsProviderToken(teamId: string, keyId: string, privateKey
   if (cachedApnsProviderToken && cachedApnsProviderToken.expiresAt > Date.now() + 60_000) {
     return cachedApnsProviderToken.value;
   }
-  const pem = privateKeyPem.replace(/-----BEGIN PRIVATE KEY-----/g, "").replace(/-----END PRIVATE KEY-----/g, "").replace(/\\s/g, "");
+  const pem = privateKeyPem.replace(/-----BEGIN PRIVATE KEY-----/g, "").replace(/-----END PRIVATE KEY-----/g, "").replace(/\s/g, "");
   const der = Uint8Array.from(atob(pem), (character) => character.charCodeAt(0));
   const key = await crypto.subtle.importKey(
     "pkcs8", der, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"],
