@@ -128,8 +128,8 @@ export default function CommunitiesScreen({ userId }: { userId: string }) {
           <Text style={styles.title}>{selected.name}</Text>
           <Text style={styles.description}>{selected.description || "A Sampark public community."}</Text>
           <Text style={styles.meta}>{selected.member_count ?? 0} members</Text>
-          <Pressable disabled={working} onPress={isMember ? handleLeave : handleJoin} style={[styles.action, working && styles.disabled]}>
-            <Text style={styles.actionText}>{working ? "Please wait…" : isMember ? "Leave community" : "Join community"}</Text>
+          <Pressable disabled={working || selected.owner_id === userId} onPress={isMember ? handleLeave : handleJoin} style={[styles.action, (working || selected.owner_id === userId) && styles.disabled]}>
+            <Text style={styles.actionText}>{working ? "Please wait…" : selected.owner_id === userId ? "Community owner" : isMember ? "Leave community" : "Join community"}</Text>
           </Pressable>
         </View>
         {isMember ? (
