@@ -206,3 +206,125 @@ end;
 $$;
 
 grant execute on function public.create_direct_conversation(uuid) to authenticated;
+
+
+-- Create a group conversation and add the creator plus selected members atomically.
+create or replace function public.create_group_conversation(group_title text, member_ids uuid[])
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  current_user_id uuid := auth.uid();
+  new_conversation_id uuid;
+  requested_count integer;
+  valid_count integer;
+begin
+  if current_user_id is null then
+    raise exception 'Authentication required';
+  end if;
+  if nullif(trim(group_title), '') is null or char_length(trim(group_title)) > 80 then
+    raise exception 'Group name must be between 1 and 80 characters';
+  end if;
+  if member_ids is null then
+    raise exception 'Choose at least one other member';
+  end if;
+
+  select count(distinct u.user_id) into requested_count
+  from unnest(member_ids) as u(user_id)
+  where u.user_id is not null and u.user_id <> current_user_id;
+  if requested_count < 1 or requested_count > 99 then
+    raise exception 'A group must have 2 to 100 members';
+  end if;
+
+  select count(distinct u.id) into valid_count
+  from auth.users u
+  where u.id = any(member_ids) and u.id <> current_user_id;
+  if valid_count <> requested_count then
+    raise exception 'One or more selected users do not exist';
+  end if;
+
+  insert into public.conversations (title, is_group, created_by)
+  values (trim(group_title), true, current_user_id)
+  returning id into new_conversation_id;
+
+  insert into public.conversation_members (conversation_id, user_id)
+  values (new_conversation_id, current_user_id);
+
+  insert into public.conversation_members (conversation_id, user_id)
+  select new_conversation_id, u.user_id
+  from (select distinct unnest(member_ids) as user_id) as u
+  where u.user_id is not null and u.user_id <> current_user_id;
+
+  return new_conversation_id;
+end;
+$$;
+
+grant execute on function public.create_group_conversation(text, uuid[]) to authenticated;
+
+-- Media metadata is separate from message text; file bytes stay in private Storage.
+create table if not exists public.message_attachments (
+  id uuid primary key default gen_random_uuid(),
+  message_id uuid not null references public.messages(id) on delete cascade,
+  conversation_id uuid not null references public.conversations(id) on delete cascade,
+  sender_id uuid not null references auth.users(id) on delete restrict,
+  storage_path text not null unique,
+  file_name text not null,
+  mime_type text not null,
+  size_bytes bigint not null check (size_bytes > 0 and size_bytes <= 52428800),
+  created_at timestamptz not null default now()
+);
+
+create index if not exists message_attachments_message_idx
+  on public.message_attachments (message_id);
+
+alter table public.message_attachments enable row level security;
+
+drop policy if exists "Members can read message attachments" on public.message_attachments;
+create policy "Members can read message attachments"
+  on public.message_attachments for select to authenticated
+  using (public.is_conversation_member(conversation_id, auth.uid()));
+
+drop policy if exists "Members can add own message attachments" on public.message_attachments;
+create policy "Members can add own message attachments"
+  on public.message_attachments for insert to authenticated
+  with check (
+    sender_id = auth.uid()
+    and public.is_conversation_member(conversation_id, auth.uid())
+    and exists (
+      select 1 from public.messages m
+      where m.id = message_id
+        and m.conversation_id = message_attachments.conversation_id
+        and m.sender_id = auth.uid()
+    )
+  );
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'sampark-chat-media',
+  'sampark-chat-media',
+  false,
+  52428800,
+  array['image/jpeg','image/png','image/webp','image/gif','video/mp4','video/quicktime','application/pdf','text/plain']
+)
+on conflict (id) do update
+set public = false, file_size_limit = 52428800,
+    allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists "Conversation members can view chat media" on storage.objects;
+create policy "Conversation members can view chat media"
+  on storage.objects for select to authenticated
+  using (
+    bucket_id = 'sampark-chat-media'
+    and public.is_conversation_member((storage.foldername(name))[1]::uuid, auth.uid())
+  );
+
+drop policy if exists "Members can upload own chat media" on storage.objects;
+create policy "Members can upload own chat media"
+  on storage.objects for insert to authenticated
+  with check (
+    bucket_id = 'sampark-chat-media'
+    and (storage.foldername(name))[2] = auth.uid()::text
+    and public.is_conversation_member((storage.foldername(name))[1]::uuid, auth.uid())
+  );
