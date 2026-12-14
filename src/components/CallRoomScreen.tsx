@@ -10,15 +10,17 @@ import {
 } from "@livekit/react-native";
 import { Room, Track } from "livekit-client";
 import type { CallCredentials } from "../lib/calls";
+import { translate, type LanguageCode } from "../lib/i18n";
 
 type Props = {
   credentials: CallCredentials;
+  language: LanguageCode;
   onEnd: () => void;
   onConnected?: () => void;
   systemMuted?: boolean;
 };
 
-export default function CallRoomScreen({ credentials, onEnd, onConnected, systemMuted }: Props) {
+export default function CallRoomScreen({ credentials, language, onEnd, onConnected, systemMuted }: Props) {
   const [room] = useState(() => new Room({ adaptiveStream: { pixelDensity: "screen" } }));
   const [microphoneEnabled, setMicrophoneEnabled] = useState(true);
   const [cameraEnabled, setCameraEnabled] = useState(credentials.video);
@@ -52,14 +54,14 @@ export default function CallRoomScreen({ credentials, onEnd, onConnected, system
         onDisconnected={onEnd}
       >
         <View style={styles.header}>
-          <Text style={styles.heading}>{credentials.video ? "Video call" : "Voice call"}</Text>
-          <Text style={styles.subheading}>Sampark · Connected to call room</Text>
+          <Text style={styles.heading}>{translate(language, credentials.video ? "videoCall" : "voiceCall")}</Text>
+          <Text style={styles.subheading}>{translate(language, "connectedRoom")}</Text>
         </View>
         {credentials.video ? <CallVideoGrid /> : (
           <View style={styles.voicePanel}>
             <View style={styles.avatar}><Text style={styles.avatarText}>S</Text></View>
-            <Text style={styles.voiceTitle}>Sampark voice call</Text>
-            <Text style={styles.voiceHint}>Your microphone is on when the call connects.</Text>
+            <Text style={styles.voiceTitle}>{translate(language, "samparkVoiceCall")}</Text>
+            <Text style={styles.voiceHint}>{translate(language, "micOnHint")}</Text>
           </View>
         )}
         <View style={styles.footer}>
@@ -80,7 +82,7 @@ export default function CallRoomScreen({ credentials, onEnd, onConnected, system
               style={[styles.controlButton, !microphoneEnabled && styles.controlButtonActive]}
             >
               <Text style={styles.controlIcon}>{microphoneEnabled ? "🎙" : "🔇"}</Text>
-              <Text style={styles.controlLabel}>{microphoneEnabled ? "Mute" : "Unmute"}</Text>
+              <Text style={styles.controlLabel}>{translate(language, microphoneEnabled ? "mute" : "unmute")}</Text>
             </Pressable>
             {credentials.video ? <Pressable
               disabled={controlBusy}
@@ -98,7 +100,7 @@ export default function CallRoomScreen({ credentials, onEnd, onConnected, system
               style={[styles.controlButton, !cameraEnabled && styles.controlButtonActive]}
             >
               <Text style={styles.controlIcon}>{cameraEnabled ? "▣" : "▢"}</Text>
-              <Text style={styles.controlLabel}>{cameraEnabled ? "Camera on" : "Camera off"}</Text>
+              <Text style={styles.controlLabel}>{translate(language, cameraEnabled ? "cameraOn" : "cameraOff")}</Text>
             </Pressable> : null}
             <Pressable
               disabled={controlBusy}
@@ -124,11 +126,11 @@ export default function CallRoomScreen({ credentials, onEnd, onConnected, system
               style={[styles.controlButton, !speakerEnabled && styles.controlButtonActive]}
             >
               <Text style={styles.controlIcon}>{speakerEnabled ? "🔊" : "📞"}</Text>
-              <Text style={styles.controlLabel}>{speakerEnabled ? "Speaker" : "Earpiece"}</Text>
+              <Text style={styles.controlLabel}>{translate(language, speakerEnabled ? "speaker" : "earpiece")}</Text>
             </Pressable>
           </View>
           <Pressable onPress={onEnd} style={styles.endButton}>
-            <Text style={styles.endButtonText}>End call</Text>
+            <Text style={styles.endButtonText}>{translate(language, "endCall")}</Text>
           </Pressable>
         </View>
       </LiveKitRoom>
@@ -142,7 +144,7 @@ function CallVideoGrid() {
     <View style={styles.videoTile}>
       {isTrackReference(item)
         ? <VideoTrack trackRef={item} style={styles.video} />
-        : <View style={styles.videoPlaceholder}><ActivityIndicator color="#FFFFFF" /><Text style={styles.placeholderText}>Waiting for camera…</Text></View>}
+        : <View style={styles.videoPlaceholder}><ActivityIndicator color="#FFFFFF" /><Text style={styles.placeholderText}>{translate(language, "waitingCamera")}</Text></View>}
     </View>
   );
   return (
@@ -151,7 +153,7 @@ function CallVideoGrid() {
       data={tracks}
       renderItem={renderTrack}
       keyExtractor={(item, index) => isTrackReference(item) ? item.participant.identity + "-" + item.source : "camera-" + index}
-      ListEmptyComponent={<View style={styles.videoPlaceholder}><Text style={styles.placeholderText}>Waiting for the other participant…</Text></View>}
+      ListEmptyComponent={<View style={styles.videoPlaceholder}><Text style={styles.placeholderText}>{translate(language, "waitingParticipant")}</Text></View>}
     />
   );
 }
