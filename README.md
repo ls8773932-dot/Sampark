@@ -33,7 +33,8 @@ Continuous integration runs `npm run check` on pushes and pull requests to `main
 - Start or reopen a one-to-one conversation.
 - Load and send text messages.
 - Receive new messages through Supabase Realtime.
-- Publish text status updates (up to 500 characters), view active updates, and receive live refreshes through Supabase Realtime.
+- Publish text status updates (up to 500 characters) and photo/video status updates, view active updates, and receive live refreshes through Supabase Realtime.
+- Photo/video status media is stored in a private Supabase Storage bucket; media is limited to 50 MB and videos to 60 seconds. Status rows expire after 24 hours and signed media URLs are short-lived.
 - Status updates expire after 24 hours; row-level security restricts publishing/deleting to the owner and hides expired updates. The current baseline makes active statuses visible to signed-in Sampark users (not yet limited to saved contacts).
 
 ## Implemented group and media foundation
@@ -92,6 +93,6 @@ The LiveKit API secret is used only by the Edge Function. Never expose it in Exp
 
 ## Next milestones
 1. Validate APNs VoIP and Android FCM delivery on signed physical devices; add Android terminated-state Telecom integration, simultaneous-call handling, and robust call lifecycle cleanup. The server delivery and native registration code are present but are not verified until credentials are configured and real-device tests pass.
-2. Restrict status visibility to the user’s contacts, then add photo/video status uploads and status-view receipts.
+2. Restrict status visibility to the user’s contacts and add status-view receipts. Photo/video upload and preview foundations are now implemented; video playback currently opens the signed media URL externally.
 3. Attachment thumbnails for video and in-app document preview.
 4. Audited end-to-end encryption and Hindi/other Indian-language localization.
