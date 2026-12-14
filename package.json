@@ -27,7 +27,9 @@
     "@livekit/react-native-expo-plugin": "^1.2.0",
     "@livekit/react-native-webrtc": "150.2.0",
     "@config-plugins/react-native-webrtc": "^15.0.2",
-    "livekit-client": "^2.26.3"
+    "livekit-client": "^2.26.3",
+    "react-native-callkeep": "4.3.16",
+    "@config-plugins/react-native-callkeep": "14.0.0"
   },
   "devDependencies": {
     "@types/react": "~19.2.0",
