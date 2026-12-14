@@ -495,14 +495,17 @@ declare
   changed integer;
 begin
   if auth.uid() is null then raise exception 'Authentication required'; end if;
+  -- A signed-in client may expire only invitations addressed to itself.
+  -- The scheduled database job below performs global cleanup independently.
   update public.call_invitations
     set status = 'missed', updated_at = now()
-    where status = 'ringing'
+    where recipient_id = auth.uid()
+      and status = 'ringing'
       and created_at <= now() - interval '45 seconds';
   get diagnostics changed = row_count;
   return changed;
 end;
-$$;
+$;
 
 revoke all on function public.expire_stale_call_invitations() from public, anon;
 grant execute on function public.expire_stale_call_invitations() to authenticated;
