@@ -83,3 +83,22 @@ export async function getCallInvitation(invitationId: string) {
     .eq("id", invitationId)
     .maybeSingle();
 }
+
+
+export type CallHistoryRow = {
+  call_id: string;
+  conversation_id: string;
+  caller_id: string;
+  recipient_id: string;
+  video: boolean;
+  status: CallInvitation["status"];
+  created_at: string;
+};
+
+export async function loadCallHistory(userId: string) {
+  return supabase.from("call_invitations")
+    .select("call_id,conversation_id,caller_id,recipient_id,video,status,created_at")
+    .or("caller_id.eq." + userId + ",recipient_id.eq." + userId)
+    .order("created_at", { ascending: false })
+    .limit(100);
+}
