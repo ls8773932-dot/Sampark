@@ -23,3 +23,13 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: TypeScript and Expo config checks
         run: npm run check
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Check Supabase Edge Functions
+        run: |
+          deno check supabase/functions/send-chat-notification/index.ts
+          deno check supabase/functions/create-call-token/index.ts
+          deno check supabase/functions/register-call-push-token/index.ts
+          deno check supabase/functions/send-call-notification/index.ts
