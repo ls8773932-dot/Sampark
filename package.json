@@ -11,8 +11,9 @@
     "typecheck": "tsc --noEmit",
     "check:native-plugins": "node --check plugins/withCallKeepMicrophone.js && node --check plugins/withSamparkFcmCallService.js && node --check plugins/withSamparkVoipPush.js",
     "check:expo-config": "expo config --type prebuild --json",
-    "check": "npm run typecheck && npm run check:native-plugins && npm run check:expo-config && npm run check:expo-deps",
-    "check:expo-deps": "expo install --check"
+    "check": "npm run typecheck && npm run check:native-plugins && npm run check:expo-config && npm run check:expo-deps && npm run check:sql",
+    "check:expo-deps": "expo install --check",
+    "check:sql": "node scripts/check-sql.js"
   },
   "dependencies": {
     "expo": "~56.0.0",
