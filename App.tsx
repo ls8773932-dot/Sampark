@@ -330,6 +330,8 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
         } else if (result.data.status === "accepted") {
           await endCallInvitations(callUUID, "ended");
         }
+      } else if (activeCallIdRef.current === callUUID) {
+        await endCallInvitations(callUUID, "ended");
       }
       if (activeCallIdRef.current === callUUID) {
         activeCallIdRef.current = null;
