@@ -68,7 +68,7 @@ export default function App() {
       Alert.alert("Details needed", "Enter your email and password.");
       return;
     }
-    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(normalizedEmail)) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
       Alert.alert("Invalid email", "Enter a valid email address.");
       return;
     }
