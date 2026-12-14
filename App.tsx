@@ -891,47 +891,96 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
         <View><Text style={styles.brand}>Sampark</Text><Text style={styles.tagline}>Namaste, {displayName}</Text></View>
         <View style={styles.headerActions}><Pressable onPress={() => { setGroupMode(!groupMode); setSelectedPeople([]); setGroupTitle(""); setSearch(""); }}><Text style={styles.groupButton}>{groupMode ? "Cancel" : "+ Group"}</Text></Pressable><Pressable onPress={onSignOut}><Text style={styles.signOut}>Sign out</Text></Pressable></View>
       </View>
-      {activeTab === "chats" ? <>
-      <View style={styles.search}><TextInput value={search} onChangeText={setSearch} placeholder="Search people by name..." placeholderTextColor="#8A94A6" style={styles.searchInput} autoCapitalize="none" /></View>
-      {groupMode ? <View style={styles.groupPanel}><TextInput value={groupTitle} onChangeText={setGroupTitle} placeholder="Group name" placeholderTextColor="#8A94A6" style={styles.groupTitleInput} /><Text style={styles.groupHint}>Select people to add ({selectedPeople.length} selected)</Text><Pressable onPress={handleCreateGroup} style={styles.createGroupButton}><Text style={styles.createGroupText}>Create group</Text></Pressable></View> : null}
-      {search.trim() ? <>
-        <Text style={styles.sectionTitle}>People</Text>
-        {people.map((person) => <Pressable key={person.id} onPress={() => groupMode ? togglePerson(person.id) : openPerson(person)} style={styles.personRow}>
-          <View style={styles.avatar}><Text style={styles.avatarText}>{(person.display_name || "S").charAt(0).toUpperCase()}</Text></View>
-          <View style={styles.personCopy}><Text style={styles.personName}>{person.display_name || "Sampark user"}</Text><Text style={styles.personHint}>{groupMode ? "Tap to select for group" : "Tap to start a private chat"}</Text></View>
-          {groupMode ? <Text style={styles.openArrow}>{selectedPeople.includes(person.id) ? "✓" : "+"}</Text> : <Text style={styles.openArrow}>›</Text>}
-        </Pressable>)}
-        {people.length === 0 ? <Text style={styles.emptyText}>No matching people found yet.</Text> : null}
-      </> : <>
-        <View style={styles.sectionRow}><Text style={styles.sectionTitle}>Messages</Text><Text style={styles.muted}>{chats.length} chats</Text></View>
-        {loadingChats ? <ActivityIndicator color="#1D6B58" style={styles.loader} /> : <ScrollView contentContainerStyle={styles.chatList}>
-          {chats.map((chat) => <Pressable key={chat.id} onPress={() => setActiveChat(chat)} style={styles.personRow}>
-            <View style={styles.avatar}><Text style={styles.avatarText}>{chat.title.charAt(0).toUpperCase()}</Text></View>
-            <View style={styles.personCopy}><Text style={styles.personName}>{chat.title}</Text><Text numberOfLines={1} style={styles.personHint}>{chat.lastMessage}</Text></View>
-          </Pressable>)}
-          {chats.length === 0 ? <View style={styles.empty}><View style={styles.emptyIcon}><Text style={styles.emptyIconText}>✉</Text></View><Text style={styles.emptyTitle}>No chats yet</Text><Text style={styles.emptyText}>Search for someone's display name above to start a private conversation.</Text></View> : null}
-        </ScrollView>}
-      </> : <>
-        <View style={styles.sectionRow}>
-          <Text style={styles.sectionTitle}>Recent calls</Text>
-          <Pressable onPress={refreshCallHistory}><Text style={styles.groupButton}>Refresh</Text></Pressable>
-        </View>
-        {loadingCallHistory ? <ActivityIndicator color="#1D6B58" style={styles.loader} /> : <ScrollView contentContainerStyle={styles.chatList}>
-          {callHistory.map((call) => (
-            <View key={call.callId} style={styles.personRow}>
-              <View style={[styles.avatar, call.outgoing ? styles.outgoingCallAvatar : styles.incomingCallAvatar]}>
-                <Text style={styles.avatarText}>{call.video ? "▣" : "☎"}</Text>
-              </View>
-              <View style={styles.personCopy}>
-                <Text style={styles.personName}>{call.title}</Text>
-                <Text style={styles.personHint}>{call.outgoing ? "Outgoing" : "Incoming"} · {call.video ? "Video" : "Voice"} · {call.status.charAt(0).toUpperCase() + call.status.slice(1)}</Text>
-                <Text style={styles.callDate}>{new Date(call.createdAt).toLocaleString()}</Text>
-              </View>
+      <View style={{ flex: 1 }}>
+        {activeTab === "chats" ? (
+          <View style={{ flex: 1 }}>
+            <View style={styles.search}>
+              <TextInput value={search} onChangeText={setSearch} placeholder="Search people by name..." placeholderTextColor="#8A94A6" style={styles.searchInput} autoCapitalize="none" />
             </View>
-          ))}
-          {callHistory.length === 0 ? <View style={styles.empty}><View style={styles.emptyIcon}><Text style={styles.emptyIconText}>☎</Text></View><Text style={styles.emptyTitle}>No calls yet</Text><Text style={styles.emptyText}>Your voice and video call history will appear here.</Text></View> : null}
-        </ScrollView>}
-      </>}
+            {groupMode ? (
+              <View style={styles.groupPanel}>
+                <TextInput value={groupTitle} onChangeText={setGroupTitle} placeholder="Group name" placeholderTextColor="#8A94A6" style={styles.groupTitleInput} />
+                <Text style={styles.groupHint}>Select people to add ({selectedPeople.length} selected)</Text>
+                <Pressable onPress={handleCreateGroup} style={styles.createGroupButton}><Text style={styles.createGroupText}>Create group</Text></Pressable>
+              </View>
+            ) : null}
+            {search.trim() ? (
+              <View>
+                <Text style={styles.sectionTitle}>People</Text>
+                {people.map((person) => (
+                  <Pressable key={person.id} onPress={() => groupMode ? togglePerson(person.id) : openPerson(person)} style={styles.personRow}>
+                    <View style={styles.avatar}><Text style={styles.avatarText}>{(person.display_name || "S").charAt(0).toUpperCase()}</Text></View>
+                    <View style={styles.personCopy}>
+                      <Text style={styles.personName}>{person.display_name || "Sampark user"}</Text>
+                      <Text style={styles.personHint}>{groupMode ? "Tap to select for group" : "Tap to start a private chat"}</Text>
+                    </View>
+                    {groupMode ? <Text style={styles.openArrow}>{selectedPeople.includes(person.id) ? "✓" : "+"}</Text> : <Text style={styles.openArrow}>›</Text>}
+                  </Pressable>
+                ))}
+                {people.length === 0 ? <Text style={styles.emptyText}>No matching people found yet.</Text> : null}
+              </View>
+            ) : (
+              <View style={{ flex: 1 }}>
+                <View style={styles.sectionRow}><Text style={styles.sectionTitle}>Messages</Text><Text style={styles.muted}>{chats.length} chats</Text></View>
+                {loadingChats ? (
+                  <ActivityIndicator color="#1D6B58" style={styles.loader} />
+                ) : (
+                  <ScrollView contentContainerStyle={styles.chatList}>
+                    {chats.map((chat) => (
+                      <Pressable key={chat.id} onPress={() => setActiveChat(chat)} style={styles.personRow}>
+                        <View style={styles.avatar}><Text style={styles.avatarText}>{chat.title.charAt(0).toUpperCase()}</Text></View>
+                        <View style={styles.personCopy}>
+                          <Text style={styles.personName}>{chat.title}</Text>
+                          <Text numberOfLines={1} style={styles.personHint}>{chat.lastMessage}</Text>
+                        </View>
+                      </Pressable>
+                    ))}
+                    {chats.length === 0 ? (
+                      <View style={styles.empty}>
+                        <View style={styles.emptyIcon}><Text style={styles.emptyIconText}>✉</Text></View>
+                        <Text style={styles.emptyTitle}>No chats yet</Text>
+                        <Text style={styles.emptyText}>Search for someone's display name above to start a private conversation.</Text>
+                      </View>
+                    ) : null}
+                  </ScrollView>
+                )}
+              </View>
+            )}
+          </View>
+        ) : (
+          <View style={{ flex: 1 }}>
+            <View style={styles.sectionRow}>
+              <Text style={styles.sectionTitle}>Recent calls</Text>
+              <Pressable onPress={refreshCallHistory}><Text style={styles.groupButton}>Refresh</Text></Pressable>
+            </View>
+            {loadingCallHistory ? (
+              <ActivityIndicator color="#1D6B58" style={styles.loader} />
+            ) : (
+              <ScrollView contentContainerStyle={styles.chatList}>
+                {callHistory.map((call) => (
+                  <View key={call.callId} style={styles.personRow}>
+                    <View style={[styles.avatar, call.outgoing ? styles.outgoingCallAvatar : styles.incomingCallAvatar]}>
+                      <Text style={styles.avatarText}>{call.video ? "▣" : "☎"}</Text>
+                    </View>
+                    <View style={styles.personCopy}>
+                      <Text style={styles.personName}>{call.title}</Text>
+                      <Text style={styles.personHint}>{call.outgoing ? "Outgoing" : "Incoming"} · {call.video ? "Video" : "Voice"} · {call.status.charAt(0).toUpperCase() + call.status.slice(1)}</Text>
+                      <Text style={styles.callDate}>{new Date(call.createdAt).toLocaleString()}</Text>
+                    </View>
+                  </View>
+                ))}
+                {callHistory.length === 0 ? (
+                  <View style={styles.empty}>
+                    <View style={styles.emptyIcon}><Text style={styles.emptyIconText}>☎</Text></View>
+                    <Text style={styles.emptyTitle}>No calls yet</Text>
+                    <Text style={styles.emptyText}>Your voice and video call history will appear here.</Text>
+                  </View>
+                ) : null}
+              </ScrollView>
+            )}
+          </View>
+        )}
+      </View>
       <View style={styles.bottomNav}>
         <Pressable onPress={() => { setActiveTab("chats"); setSearch(""); }}><Text style={activeTab === "chats" ? styles.activeTab : styles.tab}>●  Chats</Text></Pressable>
         <Text style={styles.tab}>◉  Updates</Text>
