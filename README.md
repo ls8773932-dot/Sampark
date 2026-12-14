@@ -23,7 +23,7 @@ Sampark is a cross-platform messaging app starter for Android and iOS, built wit
 - Never put a Supabase service-role key in the mobile app or commit it to GitHub.
 - The mobile app may contain only the project's publishable/anon key; access is controlled by Row Level Security.
 - The included schema is an initial development baseline, not a production security certification.
-- End-to-end encryption, comprehensive media validation, abuse reporting, blocking, incoming-call ringing/acceptance, and production-ready call lifecycle controls are not implemented yet. The current calling work is an initial LiveKit room connection foundation.
+- End-to-end encryption, comprehensive media validation, abuse reporting, blocking, native full-screen call UI when the app is killed, and production-grade call lifecycle/timeout handling are not implemented yet.
 - Do not use this starter for sensitive real-world conversations until the security model has been independently reviewed.
 
 ## Implemented messaging foundation
@@ -50,18 +50,20 @@ Sampark is a cross-platform messaging app starter for Android and iOS, built wit
 6. Create a development build; remote push notifications do not work in Expo Go on Android.
 
 ## Initial voice/video calling setup
-The app now includes LiveKit room UI, chat-level voice/video call actions, and a Supabase Edge Function that issues short-lived room tokens only after validating the signed-in user and conversation membership.
+The app now includes LiveKit room UI, chat-level voice/video call actions, call invitation records, in-app accept/decline alerts, incoming-call push payloads, and a Supabase Edge Function that issues short-lived room tokens only after validating the signed-in user, conversation membership, and active call invitation.
 
 1. Install native dependencies with `npm install`, then run `npx expo install --fix` and resolve any Expo compatibility warnings.
-2. Add these Supabase Edge Function secrets (never put them in the app or GitHub): `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `LIVEKIT_URL`, `LIVEKIT_API_KEY`, and `LIVEKIT_API_SECRET`.
-3. Deploy with `supabase functions deploy create-call-token`.
-4. Configure a LiveKit Cloud project or self-hosted LiveKit server and use its `wss://` server URL for `LIVEKIT_URL`.
-5. Build and install a native development build. LiveKit WebRTC does not run in Expo Go.
-6. Test with two signed-in accounts in the same conversation. A call room is joined when the other member starts the same call; incoming-call ringing and accept/reject notifications are a later milestone.
+2. Run the latest `supabase/schema.sql` in Supabase SQL Editor. This adds the `call_invitations` table, restricted response RPCs, and Realtime publication.
+3. Add these Supabase Edge Function secrets (never put them in the app or GitHub): `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, and `SAMPARK_WEBHOOK_SECRET`.
+4. Deploy both functions: `supabase functions deploy create-call-token` and `supabase functions deploy send-call-notification --no-verify-jwt`.
+5. In Supabase Dashboard, create a Database Webhook for `public.call_invitations`, event `INSERT`, pointing to `/functions/v1/send-call-notification`, with header `x-sampark-webhook-secret` matching `SAMPARK_WEBHOOK_SECRET`.
+6. Configure a LiveKit Cloud project or self-hosted LiveKit server and use its `wss://` server URL for `LIVEKIT_URL`.
+7. Build and install a native development build. LiveKit WebRTC does not run in Expo Go.
+8. Test with two signed-in accounts in the same conversation. Incoming calls show in-app accept/decline actions when the app is active and a push alert when push notifications are configured.
 
 The LiveKit API secret is used only by the Edge Function. Never expose it in Expo environment variables prefixed with `EXPO_PUBLIC_`.
 
 ## Next milestones
-1. Incoming call invitations, ringing, accept/reject, missed-call history, and call lifecycle cleanup.
+1. Native full-screen ringing UI, call timeouts/missed-call history, simultaneous-call handling, and call lifecycle cleanup.
 2. Attachment thumbnails for video and in-app document preview.
 3. Audited end-to-end encryption and Hindi/other Indian-language localization.
