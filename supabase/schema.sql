@@ -443,3 +443,11 @@ $;
 grant execute on function public.respond_to_call_invitation(uuid, text) to authenticated;
 grant execute on function public.end_call_invitations(uuid, text) to authenticated;
 
+
+-- Ensure call invitations are added even if messages were already published.
+do $$
+begin
+  alter publication supabase_realtime add table public.call_invitations;
+exception when duplicate_object then null;
+when undefined_object then raise notice 'Create the supabase_realtime publication in Supabase if it is unavailable.';
+end $$;
