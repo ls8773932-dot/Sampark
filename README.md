@@ -50,7 +50,7 @@ Sampark is a cross-platform messaging app starter for Android and iOS, built wit
 6. Create a development build; remote push notifications do not work in Expo Go on Android.
 
 ## Initial voice/video calling setup
-The app now includes LiveKit room UI, chat-level voice/video call actions, call invitation records, in-app accept/decline alerts, incoming-call push payloads, and a Supabase Edge Function that issues short-lived room tokens only after validating the signed-in user, conversation membership, and active call invitation.
+The app now includes LiveKit room UI, chat-level voice/video call actions, call invitation records, full-screen in-app accept/decline screen while Sampark is open, incoming-call push payloads, and a Supabase Edge Function that issues short-lived room tokens only after validating the signed-in user, conversation membership, and active call invitation.
 
 1. Install native dependencies with `npm install`, then run `npx expo install --fix` and resolve any Expo compatibility warnings.
 2. Run the latest `supabase/schema.sql` in Supabase SQL Editor. This adds the `call_invitations` table, restricted response RPCs, and Realtime publication.
@@ -59,7 +59,7 @@ The app now includes LiveKit room UI, chat-level voice/video call actions, call 
 5. In Supabase Dashboard, create a Database Webhook for `public.call_invitations`, event `INSERT`, pointing to `/functions/v1/send-call-notification`, with header `x-sampark-webhook-secret` matching `SAMPARK_WEBHOOK_SECRET`.
 6. Configure a LiveKit Cloud project or self-hosted LiveKit server and use its `wss://` server URL for `LIVEKIT_URL`.
 7. Build and install a native development build. LiveKit WebRTC does not run in Expo Go.
-8. Test with two signed-in accounts in the same conversation. Incoming calls show in-app accept/decline actions when the app is active and a push alert when push notifications are configured.
+8. Test with two signed-in accounts in the same conversation. Incoming calls show the full-screen in-app accept/decline screen while the app is open, and a push alert when push notifications are configured. Native lock-screen CallKit/Android ConnectionService UI is not included yet.
 
 The LiveKit API secret is used only by the Edge Function. Never expose it in Expo environment variables prefixed with `EXPO_PUBLIC_`.
 
