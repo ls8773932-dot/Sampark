@@ -84,6 +84,14 @@ export async function getCallInvitation(invitationId: string) {
     .maybeSingle();
 }
 
+export async function getCallInvitationByCallId(callId: string, recipientId: string) {
+  return supabase.from("call_invitations")
+    .select("id,call_id,conversation_id,caller_id,recipient_id,video,status,created_at")
+    .eq("call_id", callId)
+    .eq("recipient_id", recipientId)
+    .maybeSingle();
+}
+
 
 export type CallHistoryRow = {
   call_id: string;
