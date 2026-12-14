@@ -30,7 +30,7 @@ Continuous integration runs `npm run check` on pushes and pull requests to `main
 
 ## Language support foundation
 - Added an in-app language picker with persistent selection for the 22 languages listed in the Eighth Schedule of the Constitution, plus English fallback.
-- The current translated surface includes the main navigation, language controls, group toggle, and sign-out label. Screen-by-screen translation of authentication, chat content, calls, Status, Communities, system alerts, and accessibility labels remains in progress; do not treat localization as complete yet.
+- The current translated surface includes main navigation, language controls, group toggle, sign-out, Status, and Communities in Hindi and English. Other listed languages currently use English fallback for those screens; full verified translations of authentication, chat content, calls, system alerts, and accessibility labels remain in progress. Do not treat localization as complete yet.
 
 ## Implemented messaging foundation
 - Search registered users by public display name.
