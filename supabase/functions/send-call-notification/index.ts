@@ -6,7 +6,7 @@ function base64Url(value: string | Uint8Array) {
   const bytes = typeof value === "string" ? new TextEncoder().encode(value) : value;
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+  return btoa(binary).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
 }
 
 async function createGoogleAccessToken(serviceAccount: {
@@ -30,7 +30,7 @@ async function createGoogleAccessToken(serviceAccount: {
   const pem = serviceAccount.private_key
     .replace(/-----BEGIN PRIVATE KEY-----/g, "")
     .replace(/-----END PRIVATE KEY-----/g, "")
-    .replace(/\\s/g, "");
+    .replace(/\s/g, "");
   const der = Uint8Array.from(atob(pem), (character) => character.charCodeAt(0));
   const key = await crypto.subtle.importKey(
     "pkcs8",
