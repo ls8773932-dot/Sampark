@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator, Alert, Image, KeyboardAvoidingView, Linking, Platform, Pressable,
   SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, TextInput, View
@@ -122,6 +122,50 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
   const [groupMode, setGroupMode] = useState(false);
   const [groupTitle, setGroupTitle] = useState("");
   const [selectedPeople, setSelectedPeople] = useState<string[]>([]);
+  const handledNotificationIds = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    let mounted = true;
+
+    async function openChatFromNotification(response: Notifications.NotificationResponse | null) {
+      if (!response || !mounted) return;
+      const request = response.notification.request;
+      const notificationId = request.identifier;
+      if (handledNotificationIds.current.has(notificationId)) return;
+      handledNotificationIds.current.add(notificationId);
+
+      const conversationId = request.content.data?.conversationId;
+      if (typeof conversationId !== "string" || !conversationId) return;
+
+      const result = await loadChats(userId);
+      if (!mounted) return;
+      if (result.error) {
+        Alert.alert("Could not open chat", result.error.message);
+        return;
+      }
+      const latestChats = result.data ?? [];
+      setChats(latestChats);
+      const targetChat = latestChats.find((chat) => chat.id === conversationId);
+      if (targetChat) {
+        setActiveChat(targetChat);
+      } else {
+        Alert.alert("Chat unavailable", "This conversation may have been removed or you may no longer be a member.");
+      }
+    }
+
+    const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
+      void openChatFromNotification(response);
+    });
+
+    Notifications.getLastNotificationResponseAsync()
+      .then((response) => openChatFromNotification(response))
+      .catch((error) => console.warn("Could not read the launch notification:", error));
+
+    return () => {
+      mounted = false;
+      subscription.remove();
+    };
+  }, [userId]);
 
   async function refreshChats() {
     const result = await loadChats(userId);
