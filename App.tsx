@@ -15,7 +15,7 @@ import * as Notifications from "expo-notifications";
 import Constants from "expo-constants";
 import { registerGlobals } from "@livekit/react-native";
 import CallRoomScreen from "./src/components/CallRoomScreen";
-import { createCallCredentials, type CallCredentials } from "./src/lib/calls";
+import { createCallCredentials, createCallInvitations, endCallInvitations, getCallInvitation, respondToCallInvitation, type CallCredentials, type CallInvitation } from "./src/lib/calls";
 
 registerGlobals();
 
@@ -128,6 +128,8 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
   const [groupTitle, setGroupTitle] = useState("");
   const [selectedPeople, setSelectedPeople] = useState<string[]>([]);
   const [callCredentials, setCallCredentials] = useState<CallCredentials | null>(null);
+  const [activeCallId, setActiveCallId] = useState<string | null>(null);
+  const handledCallIds = useRef<Set<string>>(new Set());
   const [callLoading, setCallLoading] = useState(false);
   const handledNotificationIds = useRef<Set<string>>(new Set());
 
@@ -190,6 +192,65 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
   }
 
   useEffect(() => { refreshChats(); }, [userId]);
+
+  async function acceptIncomingCall(invitation: CallInvitation) {
+    const response = await respondToCallInvitation(invitation.id, "accepted");
+    if (response.error) {
+      Alert.alert("Could not accept call", response.error.message);
+      return;
+    }
+    const chatsResult = await loadChats(userId);
+    if (!chatsResult.error) {
+      setChats(chatsResult.data);
+      const chat = chatsResult.data.find((item) => item.id === invitation.conversation_id);
+      if (chat) setActiveChat(chat);
+    }
+    const credentials = await createCallCredentials(invitation.conversation_id, invitation.video);
+    if (credentials.error || !credentials.data) {
+      Alert.alert("Call unavailable", credentials.error?.message || "Could not join this call.");
+      return;
+    }
+    setActiveCallId(invitation.call_id);
+    setCallCredentials(credentials.data);
+  }
+
+  function showIncomingCall(invitation: CallInvitation) {
+    if (handledCallIds.current.has(invitation.id)) return;
+    handledCallIds.current.add(invitation.id);
+    Alert.alert(
+      invitation.video ? "Incoming video call" : "Incoming voice call",
+      "Someone is calling you on Sampark.",
+      [
+        { text: "Decline", style: "cancel", onPress: () => { void respondToCallInvitation(invitation.id, "rejected"); } },
+        { text: "Accept", onPress: () => { void acceptIncomingCall(invitation); } }
+      ],
+      { cancelable: false }
+    );
+  }
+
+  useEffect(() => {
+    const channel = supabase.channel("sampark-incoming-calls-" + userId)
+      .on("postgres_changes", {
+        event: "INSERT", schema: "public", table: "call_invitations",
+        filter: "recipient_id=eq." + userId
+      }, (payload) => {
+        showIncomingCall(payload.new as CallInvitation);
+      })
+      .subscribe();
+    return () => { supabase.removeChannel(channel); };
+  }, [userId]);
+
+  useEffect(() => {
+    const subscription = Notifications.addNotificationResponseReceivedListener(async (response) => {
+      const invitationId = response.notification.request.content.data?.callInvitationId;
+      if (typeof invitationId !== "string") return;
+      const result = await getCallInvitation(invitationId);
+      if (!result.error && result.data && result.data.status === "ringing") {
+        showIncomingCall(result.data as CallInvitation);
+      }
+    });
+    return () => subscription.remove();
+  }, [userId]);
 
   useEffect(() => {
     let active = true;
@@ -317,12 +378,20 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
   async function startCall(video: boolean) {
     if (!activeChat || callLoading) return;
     setCallLoading(true);
+    const invitationResult = await createCallInvitations(activeChat.id, userId, video);
+    if (invitationResult.error || !invitationResult.data) {
+      setCallLoading(false);
+      Alert.alert("Call unavailable", invitationResult.error?.message || "Could not invite conversation members.");
+      return;
+    }
     const result = await createCallCredentials(activeChat.id, video);
     setCallLoading(false);
     if (result.error || !result.data) {
+      await endCallInvitations(invitationResult.data, "cancelled");
       Alert.alert("Call unavailable", result.error?.message || "Could not start this call. Check the call server setup.");
       return;
     }
+    setActiveCallId(invitationResult.data);
     setCallCredentials(result.data);
   }
 
@@ -368,7 +437,7 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
   }
 
   if (callCredentials) {
-    return <CallRoomScreen credentials={callCredentials} onEnd={() => setCallCredentials(null)} />;
+    return <CallRoomScreen credentials={callCredentials} onEnd={() => { if (activeCallId) void endCallInvitations(activeCallId, "ended"); setCallCredentials(null); setActiveCallId(null); }} />;
   }
 
   if (activeChat) {
