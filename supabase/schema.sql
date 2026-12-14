@@ -649,6 +649,21 @@ $$;
 revoke all on function public.is_community_member(uuid, uuid) from public, anon;
 grant execute on function public.is_community_member(uuid, uuid) to authenticated;
 
+create or replace function public.get_public_community_member_count(target_community_id uuid)
+returns integer
+language sql
+stable
+security definer
+set search_path = ''
+as $
+  select count(*)::integer
+  from public.community_members cm
+  join public.communities c on c.id = cm.community_id
+  where cm.community_id = target_community_id and c.is_public;
+$;
+revoke all on function public.get_public_community_member_count(uuid) from public, anon;
+grant execute on function public.get_public_community_member_count(uuid) to authenticated;
+
 create or replace function public.create_community(community_name text, community_description text default '')
 returns uuid
 language plpgsql
