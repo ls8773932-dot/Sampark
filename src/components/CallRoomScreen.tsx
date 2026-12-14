@@ -15,14 +15,22 @@ type Props = {
   credentials: CallCredentials;
   onEnd: () => void;
   onConnected?: () => void;
+  systemMuted?: boolean;
 };
 
-export default function CallRoomScreen({ credentials, onEnd, onConnected }: Props) {
+export default function CallRoomScreen({ credentials, onEnd, onConnected, systemMuted }: Props) {
   const [room] = useState(() => new Room({ adaptiveStream: { pixelDensity: "screen" } }));
   const [microphoneEnabled, setMicrophoneEnabled] = useState(true);
   const [cameraEnabled, setCameraEnabled] = useState(credentials.video);
   const [speakerEnabled, setSpeakerEnabled] = useState(true);
   const [controlBusy, setControlBusy] = useState(false);
+
+  useEffect(() => {
+    if (systemMuted === undefined) return;
+    room.localParticipant.setMicrophoneEnabled(!systemMuted)
+      .then(() => setMicrophoneEnabled(!systemMuted))
+      .catch((error) => console.warn("Could not apply system mute action:", error));
+  }, [room, systemMuted]);
 
   useEffect(() => {
     AudioSession.startAudioSession().catch((error) => console.warn("Could not start call audio:", error));
