@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
-  ActivityIndicator, Alert, AppState, Image, KeyboardAvoidingView, Linking, Platform, Pressable,
+  ActivityIndicator, Alert, AppState, Image, KeyboardAvoidingView, Linking, Modal, Platform, Pressable,
   SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, TextInput, View
 } from "react-native";
 import type { Session } from "@supabase/supabase-js";
@@ -129,6 +129,7 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
   const [selectedPeople, setSelectedPeople] = useState<string[]>([]);
   const [callCredentials, setCallCredentials] = useState<CallCredentials | null>(null);
   const [activeCallId, setActiveCallId] = useState<string | null>(null);
+  const [incomingCall, setIncomingCall] = useState<CallInvitation | null>(null);
   const handledCallIds = useRef<Set<string>>(new Set());
   const callTimeouts = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
   const [callLoading, setCallLoading] = useState(false);
@@ -238,6 +239,7 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
   }, [activeTab, userId]);
 
   async function acceptIncomingCall(invitation: CallInvitation) {
+    setIncomingCall(null);
     const timeout = callTimeouts.current.get(invitation.id);
     if (timeout) clearTimeout(timeout);
     callTimeouts.current.delete(invitation.id);
@@ -272,25 +274,14 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
       void expireStaleCallInvitations();
       return;
     }
+    setIncomingCall(invitation);
     const timeout = setTimeout(() => {
       callTimeouts.current.delete(invitation.id);
+      setIncomingCall((current) => current?.id === invitation.id ? null : current);
       void expireStaleCallInvitations();
     }, Math.max(0, 45000 - (Date.now() - new Date(invitation.created_at).getTime())));
     callTimeouts.current.set(invitation.id, timeout);
-    Alert.alert(
-      invitation.video ? "Incoming video call" : "Incoming voice call",
-      "Someone is calling you on Sampark.",
-      [
-        { text: "Decline", style: "cancel", onPress: () => {
-          const timeout = callTimeouts.current.get(invitation.id);
-          if (timeout) clearTimeout(timeout);
-          callTimeouts.current.delete(invitation.id);
-          void respondToCallInvitation(invitation.id, "rejected");
-        } },
-        { text: "Accept", onPress: () => { void acceptIncomingCall(invitation); } }
-      ],
-      { cancelable: false }
-    );
+
   }
 
   useEffect(() => {
@@ -572,6 +563,28 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
             </Pressable>
           </View>
         </KeyboardAvoidingView>
+        <Modal visible={!!incomingCall} transparent animationType="fade" statusBarTranslucent onRequestClose={() => {}}>
+          <View style={styles.incomingCallBackdrop}>
+            <View style={styles.incomingCallCard}>
+              <View style={styles.incomingCallAvatarLarge}><Text style={styles.incomingCallIcon}>{incomingCall?.video ? "▣" : "☎"}</Text></View>
+              <Text style={styles.incomingCallEyebrow}>SAMPARK · INCOMING</Text>
+              <Text style={styles.incomingCallTitle}>{incomingCall?.video ? "Video call" : "Voice call"}</Text>
+              <Text style={styles.incomingCallSubtitle}>Someone is calling you</Text>
+              <View style={styles.incomingCallActions}>
+                <Pressable style={styles.declineCallButton} onPress={() => {
+                  if (!incomingCall) return;
+                  const invitation = incomingCall;
+                  const timeout = callTimeouts.current.get(invitation.id);
+                  if (timeout) clearTimeout(timeout);
+                  callTimeouts.current.delete(invitation.id);
+                  setIncomingCall(null);
+                  void respondToCallInvitation(invitation.id, "rejected");
+                }}><Text style={styles.incomingCallButtonText}>Decline</Text></Pressable>
+                <Pressable style={styles.acceptCallButton} onPress={() => { if (incomingCall) void acceptIncomingCall(incomingCall); }}><Text style={styles.incomingCallButtonText}>Accept</Text></Pressable>
+              </View>
+            </View>
+          </View>
+        </Modal>
       </SafeAreaView>
     );
   }
@@ -630,12 +643,46 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
         <Text style={styles.tab}>▦  Communities</Text>
         <Pressable onPress={() => { setActiveTab("calls"); setSearch(""); setGroupMode(false); }}><Text style={activeTab === "calls" ? styles.activeTab : styles.tab}>◎  Calls</Text></Pressable>
       </View>
+        <Modal visible={!!incomingCall} transparent animationType="fade" statusBarTranslucent onRequestClose={() => {}}>
+          <View style={styles.incomingCallBackdrop}>
+            <View style={styles.incomingCallCard}>
+              <View style={styles.incomingCallAvatarLarge}><Text style={styles.incomingCallIcon}>{incomingCall?.video ? "▣" : "☎"}</Text></View>
+              <Text style={styles.incomingCallEyebrow}>SAMPARK · INCOMING</Text>
+              <Text style={styles.incomingCallTitle}>{incomingCall?.video ? "Video call" : "Voice call"}</Text>
+              <Text style={styles.incomingCallSubtitle}>Someone is calling you</Text>
+              <View style={styles.incomingCallActions}>
+                <Pressable style={styles.declineCallButton} onPress={() => {
+                  if (!incomingCall) return;
+                  const invitation = incomingCall;
+                  const timeout = callTimeouts.current.get(invitation.id);
+                  if (timeout) clearTimeout(timeout);
+                  callTimeouts.current.delete(invitation.id);
+                  setIncomingCall(null);
+                  void respondToCallInvitation(invitation.id, "rejected");
+                }}><Text style={styles.incomingCallButtonText}>Decline</Text></Pressable>
+                <Pressable style={styles.acceptCallButton} onPress={() => { if (incomingCall) void acceptIncomingCall(incomingCall); }}><Text style={styles.incomingCallButtonText}>Accept</Text></Pressable>
+              </View>
+            </View>
+          </View>
+        </Modal>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   flex: { flex: 1 }, safe: { flex: 1, backgroundColor: "#F7F8FC" },
+  incomingCallBackdrop: { flex: 1, backgroundColor: "rgba(8, 18, 32, 0.94)", justifyContent: "center", alignItems: "center", padding: 26 },
+  incomingCallCard: { width: "100%", maxWidth: 420, alignItems: "center", padding: 28, borderRadius: 28, backgroundColor: "#FFFFFF" },
+  incomingCallAvatarLarge: { width: 104, height: 104, borderRadius: 36, backgroundColor: "#DDF3E6", alignItems: "center", justifyContent: "center", marginBottom: 24 },
+  incomingCallIcon: { color: "#1D6B58", fontSize: 42, fontWeight: "800" },
+  incomingCallEyebrow: { color: "#1D6B58", fontSize: 11, fontWeight: "800", letterSpacing: 2 },
+  incomingCallTitle: { color: "#1D2A3B", fontSize: 28, fontWeight: "800", marginTop: 10 },
+  incomingCallSubtitle: { color: "#7C8798", fontSize: 14, marginTop: 8 },
+  incomingCallActions: { flexDirection: "row", width: "100%", gap: 14, marginTop: 34 },
+  declineCallButton: { flex: 1, height: 52, borderRadius: 16, backgroundColor: "#D94B4B", alignItems: "center", justifyContent: "center" },
+  acceptCallButton: { flex: 1, height: 52, borderRadius: 16, backgroundColor: "#1D6B58", alignItems: "center", justifyContent: "center" },
+  incomingCallButtonText: { color: "#FFFFFF", fontSize: 15, fontWeight: "800" },
+
   center: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#F7F8FC" },
   authContent: { flexGrow: 1, justifyContent: "center", paddingHorizontal: 26, paddingVertical: 36 },
   logo: { width: 66, height: 66, borderRadius: 23, backgroundColor: "#173B70", alignItems: "center", justifyContent: "center", alignSelf: "center", marginBottom: 14 },
