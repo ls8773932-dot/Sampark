@@ -1,5 +1,52 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
+
+let cachedApnsProviderToken: { value: string; expiresAt: number } | null = null;
+
+async function createApnsProviderToken(teamId: string, keyId: string, privateKeyPem: string) {
+  if (cachedApnsProviderToken && cachedApnsProviderToken.expiresAt > Date.now() + 60_000) {
+    return cachedApnsProviderToken.value;
+  }
+  const pem = privateKeyPem.replace(/-----BEGIN PRIVATE KEY-----/g, "").replace(/-----END PRIVATE KEY-----/g, "").replace(/\\s/g, "");
+  const der = Uint8Array.from(atob(pem), (character) => character.charCodeAt(0));
+  const key = await crypto.subtle.importKey(
+    "pkcs8", der, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"],
+  );
+  const now = Math.floor(Date.now() / 1000);
+  const header = base64Url(JSON.stringify({ alg: "ES256", kid: keyId }));
+  const claims = base64Url(JSON.stringify({ iss: teamId, iat: now }));
+  const unsigned = header + "." + claims;
+  const signature = new Uint8Array(await crypto.subtle.sign(
+    { name: "ECDSA", hash: "SHA-256" }, key, new TextEncoder().encode(unsigned),
+  ));
+  const token = unsigned + "." + base64Url(signature);
+  cachedApnsProviderToken = { value: token, expiresAt: Date.now() + 50 * 60 * 1000 };
+  return token;
+}
+
+async function sendIosVoipPush(
+  token: string,
+  data: Record<string, string>,
+  credentials: { teamId: string; keyId: string; privateKey: string; bundleId: string; sandbox: boolean },
+) {
+  const providerToken = await createApnsProviderToken(
+    credentials.teamId, credentials.keyId, credentials.privateKey,
+  );
+  const host = credentials.sandbox ? "https://api.sandbox.push.apple.com" : "https://api.push.apple.com";
+  return fetch(host + "/3/device/" + encodeURIComponent(token), {
+    method: "POST",
+    headers: {
+      authorization: "bearer " + providerToken,
+      "apns-topic": credentials.bundleId + ".voip",
+      "apns-push-type": "voip",
+      "apns-priority": "10",
+      "apns-expiration": "0",
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({ aps: { "content-available": 1 }, ...data }),
+  });
+}
+
 let cachedGoogleAccessToken: { value: string; expiresAt: number } | null = null;
 
 function base64Url(value: string | Uint8Array) {
@@ -114,7 +161,7 @@ Deno.serve(async (req: Request) => {
     const admin = createClient(url, serviceKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
-    const [{ data: devices, error: devicesError }, { data: nativeDevices, error: nativeError }, { data: caller }] =
+    const [{ data: devices, error: devicesError }, { data: nativeDevices, error: nativeError }, { data: iosDevices, error: iosError }, { data: caller }] =
       await Promise.all([
         admin.from("device_push_tokens").select("id,expo_push_token").eq("user_id", invitation.recipient_id),
         admin.from("call_push_tokens").select("id,push_token").eq("user_id", invitation.recipient_id)
@@ -122,7 +169,7 @@ Deno.serve(async (req: Request) => {
         admin.from("profiles").select("display_name").eq("id", invitation.caller_id).maybeSingle(),
       ]);
     if (devicesError) throw devicesError;
-    if (nativeError) throw nativeError;
+    if (nativeError) throw nativeError;\n    if (iosError) throw iosError;
 
     const title = invitation.video ? "Incoming video call" : "Incoming voice call";
     const callerName = caller?.display_name?.trim() || "Someone";
@@ -164,6 +211,38 @@ Deno.serve(async (req: Request) => {
       if (invalidNativeTokenIds.length) {
         const { error } = await admin.from("call_push_tokens").delete().in("id", invalidNativeTokenIds);
         if (error) console.error("Could not remove invalid FCM tokens:", error.message);
+      }
+    }
+
+
+    const apnsTeamId = Deno.env.get("APNS_TEAM_ID");
+    const apnsKeyId = Deno.env.get("APNS_KEY_ID");
+    const apnsPrivateKey = Deno.env.get("APNS_AUTH_KEY_P8");
+    const apnsBundleId = Deno.env.get("APNS_BUNDLE_ID");
+    const apnsConfigured = Boolean(apnsTeamId && apnsKeyId && apnsPrivateKey && apnsBundleId);
+    let apnsSent = 0;
+    const invalidApnsTokenIds: string[] = [];
+    if (apnsConfigured && iosDevices?.length) {
+      const credentials = {
+        teamId: apnsTeamId!,
+        keyId: apnsKeyId!,
+        privateKey: apnsPrivateKey!,
+        bundleId: apnsBundleId!,
+        sandbox: Deno.env.get("APNS_USE_SANDBOX") === "true",
+      };
+      const outcomes = await Promise.all(iosDevices.map(async (device) => {
+        const response = await sendIosVoipPush(device.push_token, callData, credentials);
+        if (response.ok) return { sent: true };
+        const result = await response.json().catch(() => ({}));
+        const reason = result?.reason || "unknown";
+        if (response.status === 410 || reason === "Unregistered") invalidApnsTokenIds.push(device.id);
+        console.error("APNs VoIP call push failed:", response.status, reason);
+        return { sent: false };
+      }));
+      apnsSent = outcomes.filter((item) => item.sent).length;
+      if (invalidApnsTokenIds.length) {
+        const { error } = await admin.from("call_push_tokens").delete().in("id", invalidApnsTokenIds);
+        if (error) console.error("Could not remove invalid APNs VoIP tokens:", error.message);
       }
     }
 
