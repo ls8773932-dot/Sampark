@@ -25,9 +25,9 @@ function createUuid() {
   });
 }
 
-export async function createCallCredentials(conversationId: string, video: boolean) {
+export async function createCallCredentials(conversationId: string, video: boolean, callId: string) {
   const { data, error } = await supabase.functions.invoke("create-call-token", {
-    body: { conversationId, video },
+    body: { conversationId, video, callId },
   });
   if (error) return { data: null as CallCredentials | null, error };
   if (!data?.serverUrl || !data?.token || !data?.roomName) {
