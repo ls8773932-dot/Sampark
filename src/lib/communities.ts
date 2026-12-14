@@ -28,11 +28,10 @@ export async function listCommunities() {
   if (result.error) return { data: [] as Community[], error: result.error };
   const rows = result.data ?? [];
   const counts = await Promise.all(rows.map(async (community) => {
-    const count = await supabase
-      .from("community_members")
-      .select("user_id", { count: "exact", head: true })
-      .eq("community_id", community.id);
-    return { id: community.id, count: count.count ?? 0 };
+    const count = await supabase.rpc("get_public_community_member_count", {
+      target_community_id: community.id,
+    });
+    return { id: community.id, count: count.data ?? 0 };
   }));
   return {
     data: rows.map((community) => ({
