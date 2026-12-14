@@ -405,9 +405,30 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
   }, [userId]);
 
   useEffect(() => {
+    async function recoverPendingCalls() {
+      const cutoff = new Date(Date.now() - 45000).toISOString();
+      const { data, error } = await supabase.from("call_invitations")
+        .select("id,call_id,conversation_id,caller_id,recipient_id,video,status,created_at")
+        .eq("recipient_id", userId)
+        .eq("status", "ringing")
+        .gte("created_at", cutoff)
+        .order("created_at", { ascending: true });
+      if (error) {
+        console.warn("Could not recover pending incoming calls:", error.message);
+        return;
+      }
+      for (const invitation of data ?? []) {
+        void showIncomingCall(invitation as CallInvitation);
+      }
+    }
+
     void expireStaleCallInvitations();
+    void recoverPendingCalls();
     const subscription = AppState.addEventListener("change", (state) => {
-      if (state === "active") void expireStaleCallInvitations();
+      if (state === "active") {
+        void expireStaleCallInvitations();
+        void recoverPendingCalls();
+      }
     });
     return () => {
       subscription.remove();
