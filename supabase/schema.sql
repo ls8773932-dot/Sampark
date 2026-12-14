@@ -64,6 +64,21 @@ as $
   );
 $;
 
+create or replace function public.is_conversation_creator(_conversation_id uuid, _user_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $
+  select exists (
+    select 1
+    from public.conversations c
+    where c.id = _conversation_id
+      and c.created_by = _user_id
+  );
+$;
+
 -- Profiles: signed-in users can read profiles; users can only edit their own.
 drop policy if exists "Signed-in users can read profiles" on public.profiles;
 create policy "Signed-in users can read profiles"
@@ -92,13 +107,7 @@ create policy "Members can read membership"
 drop policy if exists "Creator can add initial members" on public.conversation_members;
 create policy "Creator can add initial members"
   on public.conversation_members for insert to authenticated
-  with check (
-    user_id = auth.uid()
-    or exists (
-      select 1 from public.conversations c
-      where c.id = conversation_id and c.created_by = auth.uid()
-    )
-  );
+  with check (public.is_conversation_creator(conversation_id, auth.uid()));
 
 drop policy if exists "Members can read messages" on public.messages;
 create policy "Members can read messages"
