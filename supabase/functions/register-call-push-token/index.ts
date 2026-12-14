@@ -37,7 +37,7 @@ Deno.serve(async (req: Request) => {
 
     const body = await req.json().catch(() => ({}));
     const platform = body?.platform;
-    const pushToken = typeof body?.pushToken === "string" ? body.pushToken.trim() : "";
+    const pushToken = typeof body?.token === "string" ? body.token.trim() : "";
     const deviceId = typeof body?.deviceId === "string" ? body.deviceId.slice(0, 160) : null;
     if (!["ios_voip", "android_fcm"].includes(platform) || pushToken.length < 20 || pushToken.length > 4096) {
       return Response.json({ error: "A valid platform and native push token are required." }, { status: 400, headers: corsHeaders });
