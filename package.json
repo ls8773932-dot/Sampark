@@ -8,7 +8,10 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "check:native-plugins": "node --check plugins/withCallKeepMicrophone.js && node --check plugins/withSamparkFcmCallService.js && node --check plugins/withSamparkVoipPush.js",
+    "check:expo-config": "expo config --type prebuild --json",
+    "check": "npm run typecheck && npm run check:native-plugins && npm run check:expo-config"
   },
   "dependencies": {
     "expo": "~56.0.0",
