@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import {
   Community, CommunityPost, createCommunity, joinCommunity, leaveCommunity,
-  listCommunities, listCommunityPosts, publishCommunityPost,
+  isCommunityMember, listCommunities, listCommunityPosts, publishCommunityPost,
 } from "../lib/communities";
 
 export default function CommunitiesScreen({ userId }: { userId: string }) {
@@ -23,9 +23,7 @@ export default function CommunitiesScreen({ userId }: { userId: string }) {
       if (result.error) throw result.error;
       setCommunities(result.data);
       const membershipResults = await Promise.all(result.data.map(async (community) => {
-        const membership = await import("../lib/supabase").then(({ supabase }) =>
-          supabase.from("community_members").select("user_id").eq("community_id", community.id).eq("user_id", userId).maybeSingle()
-        );
+        const membership = await isCommunityMember(community.id, userId);
         return membership.data ? community.id : null;
       }));
       setJoined(membershipResults.filter((id): id is string => !!id));
@@ -106,7 +104,7 @@ export default function CommunitiesScreen({ userId }: { userId: string }) {
     if (!selected || !draft.trim()) return;
     setWorking(true);
     try {
-      const result = await publishCommunityPost(selected.id, draft);
+      const result = await publishCommunityPost(selected.id, userId, draft);
       if (result.error) throw result.error;
       setDraft("");
       await refreshPosts(selected.id);
