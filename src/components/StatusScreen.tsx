@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import { loadStatuses, publishStatus, type StatusUpdate } from "../lib/status";
+import { ActivityIndicator, Alert, Image, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import * as ImagePicker from "expo-image-picker";
+import { loadStatuses, publishMediaStatus, publishStatus, type StatusUpdate } from "../lib/status";
 import { supabase } from "../lib/supabase";
 
 export default function StatusScreen({ userId, displayName }: { userId: string; displayName: string }) {
@@ -44,6 +45,39 @@ export default function StatusScreen({ userId, displayName }: { userId: string; 
     }
   }
 
+  async function pickMedia() {
+    if (posting) return;
+    try {
+      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) {
+        Alert.alert("Permission needed", "Allow photo library access to share a status.");
+        return;
+      }
+      const picked = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ["images", "videos"],
+        allowsEditing: false,
+        quality: 0.85,
+        videoMaxDuration: 60
+      });
+      if (picked.canceled || !picked.assets[0]) return;
+      const asset = picked.assets[0];
+      const mimeType = asset.mimeType || (asset.type === "video" ? "video/mp4" : "image/jpeg");
+      setPosting(true);
+      const result = await publishMediaStatus(userId, {
+        uri: asset.uri,
+        name: asset.fileName || (asset.type === "video" ? "status-video.mp4" : "status-photo.jpg"),
+        mimeType,
+        size: asset.fileSize || 0
+      });
+      if (result.error) Alert.alert("Could not post media status", result.error.message);
+      else await refresh();
+    } catch (error) {
+      Alert.alert("Could not post media status", error instanceof Error ? error.message : "Please try again.");
+    } finally {
+      setPosting(false);
+    }
+  }
+
   return (
     <View style={styles.container}>
       <View style={styles.headingRow}>
@@ -55,10 +89,16 @@ export default function StatusScreen({ userId, displayName }: { userId: string; 
         <TextInput value={draft} onChangeText={setDraft} placeholder="Share a thought with your contacts..." placeholderTextColor="#8A94A6" multiline maxLength={500} style={styles.input} />
         <View style={styles.composerFooter}>
           <Text style={styles.counter}>{draft.length}/500</Text>
-          <Pressable disabled={!draft.trim() || posting} onPress={() => void post()} style={[styles.postButton, (!draft.trim() || posting) && styles.disabled]}>
-            {posting ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.postText}>Post status</Text>}
-          </Pressable>
+          <View style={styles.actions}>
+            <Pressable disabled={posting} onPress={() => void pickMedia()} style={[styles.mediaButton, posting && styles.disabled]}>
+              <Text style={styles.mediaText}>＋ Photo / Video</Text>
+            </Pressable>
+            <Pressable disabled={!draft.trim() || posting} onPress={() => void post()} style={[styles.postButton, (!draft.trim() || posting) && styles.disabled]}>
+              {posting ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.postText}>Post text</Text>}
+            </Pressable>
+          </View>
         </View>
+        <Text style={styles.hint}>Images and videos up to 50 MB · videos up to 60 seconds</Text>
       </View>
       <Text style={styles.section}>Recent updates</Text>
       {loading ? <ActivityIndicator color="#1D6B58" style={{ marginTop: 28 }} /> : (
@@ -69,7 +109,15 @@ export default function StatusScreen({ userId, displayName }: { userId: string; 
               <View style={styles.copy}>
                 <Text style={styles.name}>{status.display_name}{status.author_id === userId ? " · You" : ""}</Text>
                 <Text style={styles.date}>{new Date(status.created_at).toLocaleString()}</Text>
-                <Text style={styles.content}>{status.content}</Text>
+                {status.content ? <Text style={styles.content}>{status.content}</Text> : null}
+                {status.media_url && status.media_mime_type?.startsWith("image/") ? (
+                  <Image source={{ uri: status.media_url }} style={styles.mediaPreview} resizeMode="cover" />
+                ) : null}
+                {status.media_url && status.media_mime_type?.startsWith("video/") ? (
+                  <Pressable style={styles.videoButton} onPress={() => void Linking.openURL(status.media_url!)}>
+                    <Text style={styles.videoText}>▶  Open video status</Text>
+                  </Pressable>
+                ) : null}
               </View>
             </View>
           ))}
@@ -79,7 +127,6 @@ export default function StatusScreen({ userId, displayName }: { userId: string; 
     </View>
   );
 }
-
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#F7F8FC", paddingHorizontal: 18, paddingTop: 18 },
@@ -92,9 +139,13 @@ const styles = StyleSheet.create({
   input: { minHeight: 86, color: "#1D2A3B", fontSize: 15, textAlignVertical: "top", padding: 12, backgroundColor: "#F7F8FC", borderRadius: 12 },
   composerFooter: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 12 },
   counter: { color: "#8A94A6", fontSize: 12 },
-  postButton: { backgroundColor: "#1D6B58", paddingHorizontal: 18, paddingVertical: 11, borderRadius: 12, minWidth: 112, alignItems: "center" },
-  postText: { color: "#FFFFFF", fontWeight: "800" },
+  actions: { flexDirection: "row", alignItems: "center", gap: 8 },
+  mediaButton: { backgroundColor: "#E7F2EE", paddingHorizontal: 12, paddingVertical: 11, borderRadius: 12 },
+  mediaText: { color: "#1D6B58", fontWeight: "800", fontSize: 12 },
+  postButton: { backgroundColor: "#1D6B58", paddingHorizontal: 14, paddingVertical: 11, borderRadius: 12, minWidth: 90, alignItems: "center" },
+  postText: { color: "#FFFFFF", fontWeight: "800", fontSize: 12 },
   disabled: { opacity: 0.45 },
+  hint: { color: "#8A94A6", fontSize: 10, marginTop: 9 },
   section: { color: "#1D2A3B", fontSize: 16, fontWeight: "800", marginTop: 24, marginBottom: 10 },
   list: { paddingBottom: 24 },
   statusCard: { flexDirection: "row", backgroundColor: "#FFFFFF", borderRadius: 16, padding: 14, marginBottom: 10, borderWidth: 1, borderColor: "#E9EDF2" },
@@ -104,5 +155,8 @@ const styles = StyleSheet.create({
   name: { color: "#1D2A3B", fontWeight: "800", fontSize: 14 },
   date: { color: "#8A94A6", fontSize: 11, marginTop: 3 },
   content: { color: "#39475A", fontSize: 15, lineHeight: 22, marginTop: 10 },
+  mediaPreview: { width: "100%", height: 220, borderRadius: 12, marginTop: 10, backgroundColor: "#E9EDF2" },
+  videoButton: { marginTop: 10, backgroundColor: "#E7F2EE", borderRadius: 12, padding: 14 },
+  videoText: { color: "#1D6B58", fontWeight: "800" },
   empty: { color: "#7C8798", textAlign: "center", marginTop: 24, lineHeight: 21 }
 });
