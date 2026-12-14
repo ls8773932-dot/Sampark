@@ -540,3 +540,45 @@ begin
 exception when duplicate_object then null;
 when undefined_object then raise notice 'Create the supabase_realtime publication in Supabase if it is unavailable.';
 end $$;
+
+
+-- Text status updates expire automatically after 24 hours (enforced by RLS reads).
+create table if not exists public.status_updates (
+  id uuid primary key default gen_random_uuid(),
+  author_id uuid not null references public.profiles(id) on delete cascade,
+  content text not null check (char_length(trim(content)) between 1 and 500),
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null,
+  constraint status_expiry_window check (expires_at > created_at and expires_at <= created_at + interval '24 hours' + interval '1 minute')
+);
+
+create index if not exists status_updates_expiry_created_idx
+  on public.status_updates (expires_at, created_at desc);
+create index if not exists status_updates_author_created_idx
+  on public.status_updates (author_id, created_at desc);
+
+alter table public.status_updates enable row level security;
+drop policy if exists "Signed-in users can read active statuses" on public.status_updates;
+create policy "Signed-in users can read active statuses"
+  on public.status_updates for select to authenticated
+  using (expires_at > now());
+drop policy if exists "Users can publish their own status" on public.status_updates;
+create policy "Users can publish their own status"
+  on public.status_updates for insert to authenticated
+  with check (
+    author_id = auth.uid()
+    and expires_at > now()
+    and expires_at <= now() + interval '24 hours' + interval '1 minute'
+  );
+drop policy if exists "Users can delete their own status" on public.status_updates;
+create policy "Users can delete their own status"
+  on public.status_updates for delete to authenticated
+  using (author_id = auth.uid());
+
+-- Realtime status feed.
+do $$
+begin
+  alter publication supabase_realtime add table public.status_updates;
+exception when duplicate_object then null;
+when undefined_object then raise notice 'Create supabase_realtime publication if unavailable.';
+end $$;
