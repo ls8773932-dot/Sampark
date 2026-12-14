@@ -272,6 +272,15 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
             lightColor: "#1D6B58"
           });
         }
+        if (Platform.OS === "android") {
+          await Notifications.setNotificationChannelAsync("calls", {
+            name: "Incoming calls",
+            importance: Notifications.AndroidImportance.MAX,
+            vibrationPattern: [0, 500, 300, 500, 300, 500],
+            lightColor: "#1D6B58",
+            sound: "default"
+          });
+        }
         const projectId = Constants.easConfig?.projectId ||
           Constants.expoConfig?.extra?.eas?.projectId ||
           process.env.EXPO_PUBLIC_EAS_PROJECT_ID;
