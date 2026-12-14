@@ -13,9 +13,10 @@ import * as ImagePicker from "expo-image-picker";
 import * as DocumentPicker from "expo-document-picker";
 import * as Notifications from "expo-notifications";
 import Constants from "expo-constants";
+import RNCallKeep from "react-native-callkeep";
 import { registerGlobals } from "@livekit/react-native";
 import CallRoomScreen from "./src/components/CallRoomScreen";
-import { createCallCredentials, createCallInvitations, endCallInvitations, getCallInvitation, loadCallHistory, expireStaleCallInvitations, respondToCallInvitation, type CallCredentials, type CallHistoryRow, type CallInvitation } from "./src/lib/calls";
+import { createCallCredentials, createCallInvitations, endCallInvitations, getCallInvitation, getCallInvitationByCallId, loadCallHistory, expireStaleCallInvitations, respondToCallInvitation, type CallCredentials, type CallHistoryRow, type CallInvitation } from "./src/lib/calls";
 
 registerGlobals();
 
@@ -129,6 +130,9 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
   const [selectedPeople, setSelectedPeople] = useState<string[]>([]);
   const [callCredentials, setCallCredentials] = useState<CallCredentials | null>(null);
   const [activeCallId, setActiveCallId] = useState<string | null>(null);
+  const [activeCallOutgoing, setActiveCallOutgoing] = useState(false);
+  const [nativeCallUiReady, setNativeCallUiReady] = useState(false);
+  const activeCallIdRef = useRef<string | null>(null);
   const [incomingCall, setIncomingCall] = useState<CallInvitation | null>(null);
   const handledCallIds = useRef<Set<string>>(new Set());
   const callTimeouts = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
@@ -264,17 +268,36 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
       return;
     }
     setActiveCallId(invitation.call_id);
+    activeCallIdRef.current = invitation.call_id;
+    setActiveCallOutgoing(false);
     setCallCredentials(credentials.data);
+    if (Platform.OS === "android") RNCallKeep.setCurrentCallActive(invitation.call_id);
   }
 
-  function showIncomingCall(invitation: CallInvitation) {
+  async function showIncomingCall(invitation: CallInvitation) {
     if (handledCallIds.current.has(invitation.id)) return;
     handledCallIds.current.add(invitation.id);
     if (Date.now() - new Date(invitation.created_at).getTime() >= 45000) {
       void expireStaleCallInvitations();
       return;
     }
-    setIncomingCall(invitation);
+    if (nativeCallUiReady && Platform.OS !== "web") {
+      try {
+        const { data: caller } = await supabase.from("profiles").select("display_name").eq("id", invitation.caller_id).maybeSingle();
+        await RNCallKeep.displayIncomingCall(
+          invitation.call_id,
+          invitation.caller_id,
+          caller?.display_name || "Sampark user",
+          "generic",
+          invitation.video
+        );
+      } catch (error) {
+        console.warn("Could not show native incoming call UI:", error);
+        setIncomingCall(invitation);
+      }
+    } else {
+      setIncomingCall(invitation);
+    }
     const timeout = setTimeout(() => {
       callTimeouts.current.delete(invitation.id);
       setIncomingCall((current) => current?.id === invitation.id ? null : current);
@@ -283,6 +306,80 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
     callTimeouts.current.set(invitation.id, timeout);
 
   }
+
+  useEffect(() => {
+    if (Platform.OS === "web") return;
+    let alive = true;
+
+    const answerSubscription = RNCallKeep.addEventListener("answerCall", async ({ callUUID }) => {
+      const result = await getCallInvitationByCallId(callUUID, userId);
+      if (!result.error && result.data?.status === "ringing") {
+        await acceptIncomingCall(result.data as CallInvitation);
+      }
+    });
+
+    const endSubscription = RNCallKeep.addEventListener("endCall", async ({ callUUID }) => {
+      const timeout = callTimeouts.current.get(callUUID);
+      if (timeout) clearTimeout(timeout);
+      callTimeouts.current.delete(callUUID);
+      setIncomingCall((current) => current?.call_id === callUUID ? null : current);
+      const result = await getCallInvitationByCallId(callUUID, userId);
+      if (!result.error && result.data) {
+        if (result.data.status === "ringing") {
+          await respondToCallInvitation(result.data.id, "rejected");
+        } else if (result.data.status === "accepted") {
+          await endCallInvitations(callUUID, "ended");
+        }
+      }
+      if (activeCallIdRef.current === callUUID) {
+        activeCallIdRef.current = null;
+        setActiveCallId(null);
+        setCallCredentials(null);
+      }
+    });
+
+    RNCallKeep.setup({
+      ios: { appName: "Sampark", supportsVideo: true },
+      android: {
+        alertTitle: "Phone account permission",
+        alertDescription: "Sampark needs permission to manage voice and video calls.",
+        cancelButton: "Cancel",
+        okButton: "Continue",
+        additionalPermissions: [],
+        foregroundService: {
+          channelId: "sampark-calls",
+          channelName: "Sampark calls",
+          notificationTitle: "Sampark call in progress",
+          notificationIcon: "ic_launcher"
+        }
+      }
+    }).then(() => {
+      if (!alive) return;
+      RNCallKeep.setReachable();
+      if (Platform.OS === "android") RNCallKeep.setAvailable(true);
+      setNativeCallUiReady(true);
+    }).catch((error) => {
+      console.warn("Native call UI setup failed:", error);
+    });
+
+    RNCallKeep.getInitialEvents().then((events) => {
+      for (const event of events || []) {
+        const data = event.data as { callUUID?: string } | undefined;
+        if (event.name === "RNCallKeepPerformAnswerCallAction" && data?.callUUID) {
+          void getCallInvitationByCallId(data.callUUID, userId).then((result) => {
+            if (!result.error && result.data?.status === "ringing") void acceptIncomingCall(result.data as CallInvitation);
+          });
+        }
+      }
+      RNCallKeep.clearInitialEvents();
+    }).catch((error) => console.warn("Could not read native call actions:", error));
+
+    return () => {
+      alive = false;
+      answerSubscription.remove();
+      endSubscription.remove();
+    };
+  }, [userId]);
 
   useEffect(() => {
     void expireStaleCallInvitations();
@@ -472,10 +569,24 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
     setCallLoading(false);
     if (result.error || !result.data) {
       await endCallInvitations(invitationResult.data, "cancelled");
+      if (Platform.OS !== "web" && nativeCallUiReady) RNCallKeep.endCall(invitationResult.data);
       Alert.alert("Call unavailable", result.error?.message || "Could not start this call. Check the call server setup.");
       return;
     }
+    if (Platform.OS !== "web" && nativeCallUiReady) {
+      try {
+        if (Platform.OS === "ios") {
+          await RNCallKeep.startCall(invitationResult.data, activeChat.title, activeChat.title, "generic", video);
+        } else {
+          await RNCallKeep.startCall(invitationResult.data, activeChat.title, activeChat.title);
+        }
+      } catch (error) {
+        console.warn("Could not start native outgoing call UI:", error);
+      }
+    }
     setActiveCallId(invitationResult.data);
+    activeCallIdRef.current = invitationResult.data;
+    setActiveCallOutgoing(true);
     setCallCredentials(result.data);
   }
 
@@ -521,7 +632,23 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
   }
 
   if (callCredentials) {
-    return <CallRoomScreen credentials={callCredentials} onEnd={() => { if (activeCallId) void endCallInvitations(activeCallId, "ended"); setCallCredentials(null); setActiveCallId(null); }} />;
+    return <CallRoomScreen
+      credentials={callCredentials}
+      onConnected={() => {
+        if (!activeCallId) return;
+        if (Platform.OS === "ios" && activeCallOutgoing) RNCallKeep.reportConnectedOutgoingCallWithUUID(activeCallId);
+        if (Platform.OS === "android") RNCallKeep.setCurrentCallActive(activeCallId);
+      }}
+      onEnd={() => {
+        if (activeCallId) {
+          void endCallInvitations(activeCallId, "ended");
+          if (Platform.OS !== "web" && nativeCallUiReady) RNCallKeep.endCall(activeCallId);
+        }
+        activeCallIdRef.current = null;
+        setCallCredentials(null);
+        setActiveCallId(null);
+      }}
+    />;
   }
 
   if (activeChat) {
