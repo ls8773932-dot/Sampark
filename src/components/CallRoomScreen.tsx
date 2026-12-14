@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { ActivityIndicator, FlatList, Pressable, SafeAreaView, StyleSheet, Text, View } from "react-native";
 import {
   AudioSession,
@@ -8,7 +8,7 @@ import {
   useTracks,
   type TrackReferenceOrPlaceholder,
 } from "@livekit/react-native";
-import { Track } from "livekit-client";
+import { Room, Track } from "livekit-client";
 import type { CallCredentials } from "../lib/calls";
 
 type Props = {
@@ -17,6 +17,12 @@ type Props = {
 };
 
 export default function CallRoomScreen({ credentials, onEnd }: Props) {
+  const [room] = useState(() => new Room({ adaptiveStream: { pixelDensity: "screen" } }));
+  const [microphoneEnabled, setMicrophoneEnabled] = useState(true);
+  const [cameraEnabled, setCameraEnabled] = useState(credentials.video);
+  const [speakerEnabled, setSpeakerEnabled] = useState(true);
+  const [controlBusy, setControlBusy] = useState(false);
+
   useEffect(() => {
     AudioSession.startAudioSession().catch((error) => console.warn("Could not start call audio:", error));
     return () => {
@@ -32,7 +38,7 @@ export default function CallRoomScreen({ credentials, onEnd }: Props) {
         connect={true}
         audio={true}
         video={credentials.video}
-        options={{ adaptiveStream: { pixelDensity: "screen" } }}
+        room={room}
         onDisconnected={onEnd}
       >
         <View style={styles.header}>
@@ -47,6 +53,70 @@ export default function CallRoomScreen({ credentials, onEnd }: Props) {
           </View>
         )}
         <View style={styles.footer}>
+          <View style={styles.controlRow}>
+            <Pressable
+              disabled={controlBusy}
+              onPress={async () => {
+                setControlBusy(true);
+                try {
+                  await room.localParticipant.setMicrophoneEnabled(!microphoneEnabled);
+                  setMicrophoneEnabled(!microphoneEnabled);
+                } catch (error) {
+                  console.warn("Could not change microphone state:", error);
+                } finally {
+                  setControlBusy(false);
+                }
+              }}
+              style={[styles.controlButton, !microphoneEnabled && styles.controlButtonActive]}
+            >
+              <Text style={styles.controlIcon}>{microphoneEnabled ? "🎙" : "🔇"}</Text>
+              <Text style={styles.controlLabel}>{microphoneEnabled ? "Mute" : "Unmute"}</Text>
+            </Pressable>
+            {credentials.video ? <Pressable
+              disabled={controlBusy}
+              onPress={async () => {
+                setControlBusy(true);
+                try {
+                  await room.localParticipant.setCameraEnabled(!cameraEnabled);
+                  setCameraEnabled(!cameraEnabled);
+                } catch (error) {
+                  console.warn("Could not change camera state:", error);
+                } finally {
+                  setControlBusy(false);
+                }
+              }}
+              style={[styles.controlButton, !cameraEnabled && styles.controlButtonActive]}
+            >
+              <Text style={styles.controlIcon}>{cameraEnabled ? "▣" : "▢"}</Text>
+              <Text style={styles.controlLabel}>{cameraEnabled ? "Camera on" : "Camera off"}</Text>
+            </Pressable> : null}
+            <Pressable
+              disabled={controlBusy}
+              onPress={async () => {
+                setControlBusy(true);
+                try {
+                  const outputs = await AudioSession.getAudioOutputs();
+                  const target = speakerEnabled
+                    ? (outputs.includes("earpiece") ? "earpiece" : "default")
+                    : (outputs.includes("speaker") ? "speaker" : "force_speaker");
+                  if (outputs.includes(target)) {
+                    await AudioSession.selectAudioOutput(target);
+                    setSpeakerEnabled(!speakerEnabled);
+                  } else {
+                    await AudioSession.showAudioRoutePicker();
+                  }
+                } catch (error) {
+                  console.warn("Could not change audio output:", error);
+                } finally {
+                  setControlBusy(false);
+                }
+              }}
+              style={[styles.controlButton, !speakerEnabled && styles.controlButtonActive]}
+            >
+              <Text style={styles.controlIcon}>{speakerEnabled ? "🔊" : "📞"}</Text>
+              <Text style={styles.controlLabel}>{speakerEnabled ? "Speaker" : "Earpiece"}</Text>
+            </Pressable>
+          </View>
           <Pressable onPress={onEnd} style={styles.endButton}>
             <Text style={styles.endButtonText}>End call</Text>
           </Pressable>
@@ -91,7 +161,12 @@ const styles = StyleSheet.create({
   video: { flex: 1 },
   videoPlaceholder: { flex: 1, minHeight: 220, alignItems: "center", justifyContent: "center", backgroundColor: "#263D35", borderRadius: 16 },
   placeholderText: { color: "#FFFFFF", marginTop: 10 },
-  footer: { padding: 22, alignItems: "center" },
+  footer: { padding: 18, alignItems: "center", gap: 18 },
+  controlRow: { width: "100%", flexDirection: "row", justifyContent: "center", gap: 12 },
+  controlButton: { minWidth: 82, paddingVertical: 12, paddingHorizontal: 10, borderRadius: 16, backgroundColor: "#29463B", alignItems: "center" },
+  controlButtonActive: { backgroundColor: "#5A3434" },
+  controlIcon: { color: "#FFFFFF", fontSize: 20 },
+  controlLabel: { color: "#FFFFFF", fontSize: 11, fontWeight: "700", marginTop: 5 },
   endButton: { minWidth: 150, paddingVertical: 15, paddingHorizontal: 30, borderRadius: 28, backgroundColor: "#D84343", alignItems: "center" },
   endButtonText: { color: "#FFFFFF", fontWeight: "800", fontSize: 16 },
 });
