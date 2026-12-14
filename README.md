@@ -38,6 +38,15 @@ Sampark is a cross-platform messaging app starter for Android and iOS, built wit
 - Create a private Supabase Storage bucket with member-scoped upload/read policies.
 - Pick and upload photos/videos from the device library and PDF/text documents from the file picker (50 MB maximum).
 - Display uploaded images inline and open other attachments through short-lived signed links.
+- Register Expo push tokens per signed-in device and handle foreground notifications.
+
+## Push notification deployment
+1. Replace `REPLACE_WITH_EAS_PROJECT_ID` in `app.json` with the project ID created by `eas init` (or set `EXPO_PUBLIC_EAS_PROJECT_ID`).
+2. Run the updated `supabase/schema.sql` in the Supabase SQL Editor to create the `device_push_tokens` table.
+3. Deploy the Edge Function: `supabase functions deploy send-chat-notification --no-verify-jwt`.
+4. Set Edge Function secrets: `supabase secrets set SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... SAM­PARK_WEBHOOK_SECRET=...` (use the exact secret name `SAMPARK_WEBHOOK_SECRET`, without the visual line break).
+5. In Supabase Dashboard, create a Database Webhook for `public.messages`, event `INSERT`, pointing to `/functions/v1/send-chat-notification` and send header `x-sampark-webhook-secret` with the same secret value.
+6. Create a development build; remote push notifications do not work in Expo Go on Android.
 
 ## Next milestones
 1. Push notifications.
