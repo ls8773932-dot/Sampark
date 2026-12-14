@@ -28,6 +28,10 @@ Continuous integration runs `npm run check` on pushes and pull requests to `main
 - End-to-end encryption, comprehensive media validation, abuse reporting, and production-grade simultaneous-call/lifecycle handling are not implemented yet. Native VoIP push delivery has code groundwork but still needs cloud credentials, signed native builds, and physical-device verification.
 - Do not use this starter for sensitive real-world conversations until the security model has been independently reviewed.
 
+## Language support foundation
+- Added an in-app language picker with persistent selection for the 22 languages listed in the Eighth Schedule of the Constitution, plus English fallback.
+- The current translated surface includes the main navigation, language controls, group toggle, and sign-out label. Screen-by-screen translation of authentication, chat content, calls, Status, Communities, system alerts, and accessibility labels remains in progress; do not treat localization as complete yet.
+
 ## Implemented messaging foundation
 - Search registered users by public display name.
 - Start or reopen a one-to-one conversation.
