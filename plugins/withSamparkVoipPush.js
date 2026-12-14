@@ -53,14 +53,14 @@ didReceiveIncomingPushWithPayload:(PKPushPayload *)payload
              forType:(PKPushType)type
 withCompletionHandler:(void (^)(void))completion {
   NSDictionary *data = payload.dictionaryPayload ?: @{};
-  NSString *callId = [data[@"callId"] isKindOfClass:[NSString class]] ? data[@"callId"] : nil;
+  NSString *pushType = [data[@"type"] isKindOfClass:[NSString class]] ? data[@"type"] : nil;\n  NSString *callId = [data[@"callId"] isKindOfClass:[NSString class]] ? data[@"callId"] : nil;
   NSString *callerId = [data[@"callerId"] isKindOfClass:[NSString class]] ? data[@"callerId"] : @"Sampark";
   NSString *callerName = [data[@"callerName"] isKindOfClass:[NSString class]] ? data[@"callerName"] : @"Sampark user";
   NSString *invitationId = [data[@"callInvitationId"] isKindOfClass:[NSString class]] ? data[@"callInvitationId"] : nil;
   BOOL hasVideo = [data[@"video"] respondsToSelector:@selector(boolValue)] && [data[@"video"] boolValue];
   NSUUID *uuid = callId.length ? [[NSUUID alloc] initWithUUIDString:callId] : nil;
 
-  if (!uuid || !invitationId.length) {
+  if (![pushType isEqualToString:@"incoming_call"] || !uuid || !invitationId.length) {
     NSLog(@"[Sampark] Invalid VoIP call payload; cannot report a CallKit call.");
     [RNVoipPushNotificationManager didReceiveIncomingPushWithPayload:payload forType:type];
     completion();
