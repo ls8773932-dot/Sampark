@@ -40,7 +40,7 @@ const NATIVE_SOURCE = `#import <Foundation/Foundation.h>
 - (void)pushRegistry:(PKPushRegistry *)registry
 didUpdatePushCredentials:(PKPushCredentials *)credentials
              forType:(PKPushType)type {
-  [RNVoipPushNotificationManager didUpdatePushCredentials:credentials forType:type.rawValue];
+  [RNVoipPushNotificationManager didUpdatePushCredentials:credentials forType:type];
 }
 
 - (void)pushRegistry:(PKPushRegistry *)registry
