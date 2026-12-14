@@ -419,7 +419,7 @@ returns boolean
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 declare
   changed integer;
 begin
@@ -441,14 +441,14 @@ begin
   get diagnostics changed = row_count;
   return changed = 1;
 end;
-$;
+$$;
 
 create or replace function public.end_call_invitations(target_call_id uuid, final_status text)
 returns integer
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 declare
   changed integer;
 begin
@@ -463,7 +463,7 @@ begin
   get diagnostics changed = row_count;
   return changed;
 end;
-$;
+$$;
 
 grant execute on function public.respond_to_call_invitation(uuid, text) to authenticated;
 grant execute on function public.end_call_invitations(uuid, text) to authenticated;
@@ -474,7 +474,7 @@ returns integer
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 declare
   changed integer;
 begin
@@ -486,7 +486,7 @@ begin
   get diagnostics changed = row_count;
   return changed;
 end;
-$;
+$$;
 
 grant execute on function public.expire_stale_call_invitations() to authenticated;
 
@@ -500,12 +500,12 @@ grant all privileges on all tables in schema cron to postgres;
 select cron.schedule(
   'sampark-expire-stale-calls',
   '* * * * *',
-  $
+  $$
     update public.call_invitations
     set status = 'missed', updated_at = now()
     where status = 'ringing'
       and created_at <= now() - interval '45 seconds';
-  $
+  $$
 );
 
 
