@@ -33,7 +33,7 @@ jobs:
           deno-version: v2.x
       - name: Check Supabase Edge Functions
         run: |
-          deno check supabase/functions/send-chat-notification/index.ts
-          deno check supabase/functions/create-call-token/index.ts
-          deno check supabase/functions/register-call-push-token/index.ts
-          deno check supabase/functions/send-call-notification/index.ts
+          deno check --node-modules-dir=auto supabase/functions/send-chat-notification/index.ts
+          deno check --node-modules-dir=auto supabase/functions/create-call-token/index.ts
+          deno check --node-modules-dir=auto supabase/functions/register-call-push-token/index.ts
+          deno check --node-modules-dir=auto supabase/functions/send-call-notification/index.ts
