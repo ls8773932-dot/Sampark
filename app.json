@@ -1,0 +1,16 @@
+{
+  "expo": {
+    "name": "Sampark",
+    "slug": "sampark",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.sampark.chat"
+    },
+    "android": {
+      "package": "com.sampark.chat"
+    }
+  }
+}
