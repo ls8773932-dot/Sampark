@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { loadStatuses, publishStatus, type StatusUpdate } from "../lib/status";
+import { supabase } from "../lib/supabase";
 
 export default function StatusScreen({ userId, displayName }: { userId: string; displayName: string }) {
   const [statuses, setStatuses] = useState<StatusUpdate[]>([]);
@@ -17,6 +18,11 @@ export default function StatusScreen({ userId, displayName }: { userId: string; 
 
   useEffect(() => {
     void refresh();
+    const channel = supabase
+      .channel("sampark-status-feed")
+      .on("postgres_changes", { event: "*", schema: "public", table: "status_updates" }, () => { void refresh(); })
+      .subscribe();
+    return () => { void supabase.removeChannel(channel); };
   }, [refresh]);
 
   async function post() {
