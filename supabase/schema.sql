@@ -353,3 +353,52 @@ create policy "Users can update own push tokens" on public.device_push_tokens
 drop policy if exists "Users can delete own push tokens" on public.device_push_tokens;
 create policy "Users can delete own push tokens" on public.device_push_tokens
   for delete to authenticated using (user_id = auth.uid());
+
+-- Call invitations coordinate ringing, accept/reject, and hang-up between members.
+create table if not exists public.call_invitations (
+  id uuid primary key default gen_random_uuid(),
+  call_id uuid not null,
+  conversation_id uuid not null references public.conversations(id) on delete cascade,
+  caller_id uuid not null references auth.users(id) on delete cascade,
+  recipient_id uuid not null references auth.users(id) on delete cascade,
+  video boolean not null default false,
+  status text not null default 'ringing'
+    check (status in ('ringing', 'accepted', 'rejected', 'cancelled', 'ended', 'missed')),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint call_invitation_not_self check (caller_id <> recipient_id),
+  constraint call_invitation_call_recipient_unique unique (call_id, recipient_id)
+);
+create index if not exists call_invitations_recipient_status_idx
+  on public.call_invitations(recipient_id, status, created_at desc);
+create index if not exists call_invitations_caller_idx
+  on public.call_invitations(caller_id, call_id);
+
+alter table public.call_invitations enable row level security;
+
+drop policy if exists "Call participants can read invitations" on public.call_invitations;
+create policy "Call participants can read invitations"
+  on public.call_invitations for select to authenticated
+  using (caller_id = auth.uid() or recipient_id = auth.uid());
+
+drop policy if exists "Conversation members can invite other members" on public.call_invitations;
+create policy "Conversation members can invite other members"
+  on public.call_invitations for insert to authenticated
+  with check (
+    caller_id = auth.uid()
+    and public.is_conversation_member(conversation_id, auth.uid())
+    and public.is_conversation_member(conversation_id, recipient_id)
+  );
+
+drop policy if exists "Recipient can respond to call invitation" on public.call_invitations;
+create policy "Recipient can respond to call invitation"
+  on public.call_invitations for update to authenticated
+  using (recipient_id = auth.uid() and status = 'ringing')
+  with check (recipient_id = auth.uid() and status in ('accepted', 'rejected', 'missed'));
+
+drop policy if exists "Caller can end call invitation" on public.call_invitations;
+create policy "Caller can end call invitation"
+  on public.call_invitations for update to authenticated
+  using (caller_id = auth.uid())
+  with check (caller_id = auth.uid() and status in ('cancelled', 'ended'));
+
