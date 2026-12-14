@@ -1,0 +1,2 @@
+[functions.send-chat-notification]
+verify_jwt = false
