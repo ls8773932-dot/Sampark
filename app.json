@@ -19,7 +19,19 @@
           "photosPermission": "Sampark needs photo library access so you can share photos and videos in chats.",
           "microphonePermission": false
         }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#1D6B58",
+          "defaultChannel": "messages"
+        }
       ]
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "REPLACE_WITH_EAS_PROJECT_ID"
+      }
+    }
   }
 }
