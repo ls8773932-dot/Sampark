@@ -597,3 +597,127 @@ begin
 exception when duplicate_object then null;
 when undefined_object then raise notice 'Create supabase_realtime publication if unavailable.';
 end $$;
+
+
+-- Public communities: members-only discussion posts with owner-controlled metadata.
+create table if not exists public.communities (
+  id uuid primary key default gen_random_uuid(),
+  name text not null check (char_length(trim(name)) between 2 and 60),
+  description text not null default '' check (char_length(description) <= 240),
+  owner_id uuid not null references auth.users(id) on delete cascade,
+  is_public boolean not null default true,
+  created_at timestamptz not null default now()
+);
+create index if not exists communities_public_created_idx
+  on public.communities (is_public, created_at desc);
+
+create table if not exists public.community_members (
+  community_id uuid not null references public.communities(id) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  joined_at timestamptz not null default now(),
+  primary key (community_id, user_id)
+);
+create index if not exists community_members_user_idx
+  on public.community_members (user_id, community_id);
+
+create table if not exists public.community_posts (
+  id uuid primary key default gen_random_uuid(),
+  community_id uuid not null references public.communities(id) on delete cascade,
+  author_id uuid not null references auth.users(id) on delete cascade,
+  body text not null check (char_length(trim(body)) between 1 and 1000),
+  created_at timestamptz not null default now()
+);
+create index if not exists community_posts_feed_idx
+  on public.community_posts (community_id, created_at desc);
+
+alter table public.communities enable row level security;
+alter table public.community_members enable row level security;
+alter table public.community_posts enable row level security;
+
+create or replace function public.is_community_member(target_community_id uuid, target_user_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1 from public.community_members cm
+    where cm.community_id = target_community_id and cm.user_id = target_user_id
+  );
+$$;
+revoke all on function public.is_community_member(uuid, uuid) from public, anon;
+grant execute on function public.is_community_member(uuid, uuid) to authenticated;
+
+create or replace function public.create_community(community_name text, community_description text default '')
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  current_user_id uuid := auth.uid();
+  new_community_id uuid;
+begin
+  if current_user_id is null then raise exception 'Authentication required'; end if;
+  if nullif(trim(community_name), '') is null or char_length(trim(community_name)) > 60 then
+    raise exception 'Community name must be between 2 and 60 characters';
+  end if;
+  if char_length(coalesce(community_description, '')) > 240 then
+    raise exception 'Description must be 240 characters or fewer';
+  end if;
+  insert into public.communities(name, description, owner_id)
+  values (trim(community_name), coalesce(trim(community_description), ''), current_user_id)
+  returning id into new_community_id;
+  insert into public.community_members(community_id, user_id)
+  values (new_community_id, current_user_id);
+  return new_community_id;
+end;
+$$;
+revoke all on function public.create_community(text, text) from public, anon;
+grant execute on function public.create_community(text, text) to authenticated;
+
+drop policy if exists "Authenticated users can discover public communities" on public.communities;
+create policy "Authenticated users can discover public communities"
+  on public.communities for select to authenticated using (is_public or owner_id = auth.uid());
+drop policy if exists "Owners can update their communities" on public.communities;
+create policy "Owners can update their communities"
+  on public.communities for update to authenticated
+  using (owner_id = auth.uid()) with check (owner_id = auth.uid());
+
+drop policy if exists "Members can view community membership" on public.community_members;
+create policy "Members can view community membership"
+  on public.community_members for select to authenticated
+  using (public.is_community_member(community_id, auth.uid()));
+drop policy if exists "Users can join public communities" on public.community_members;
+create policy "Users can join public communities"
+  on public.community_members for insert to authenticated
+  with check (
+    user_id = auth.uid()
+    and exists (select 1 from public.communities c where c.id = community_id and c.is_public)
+  );
+drop policy if exists "Users can leave communities" on public.community_members;
+create policy "Users can leave communities"
+  on public.community_members for delete to authenticated
+  using (
+    user_id = auth.uid()
+    and not exists (
+      select 1 from public.communities c where c.id = community_id and c.owner_id = auth.uid()
+    )
+  );
+
+drop policy if exists "Members can read community posts" on public.community_posts;
+create policy "Members can read community posts"
+  on public.community_posts for select to authenticated
+  using (public.is_community_member(community_id, auth.uid()));
+drop policy if exists "Members can publish community posts" on public.community_posts;
+create policy "Members can publish community posts"
+  on public.community_posts for insert to authenticated
+  with check (author_id = auth.uid() and public.is_community_member(community_id, auth.uid()));
+
+do $$
+begin
+  alter publication supabase_realtime add table public.community_posts;
+exception when duplicate_object then null;
+when undefined_object then raise notice 'Create supabase_realtime publication if unavailable.';
+end $$;
