@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
-  ActivityIndicator, Alert, Image, KeyboardAvoidingView, Linking, Platform, Pressable,
+  ActivityIndicator, Alert, AppState, Image, KeyboardAvoidingView, Linking, Platform, Pressable,
   SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, TextInput, View
 } from "react-native";
 import type { Session } from "@supabase/supabase-js";
@@ -15,7 +15,7 @@ import * as Notifications from "expo-notifications";
 import Constants from "expo-constants";
 import { registerGlobals } from "@livekit/react-native";
 import CallRoomScreen from "./src/components/CallRoomScreen";
-import { createCallCredentials, createCallInvitations, endCallInvitations, getCallInvitation, loadCallHistory, respondToCallInvitation, type CallCredentials, type CallHistoryRow, type CallInvitation } from "./src/lib/calls";
+import { createCallCredentials, createCallInvitations, endCallInvitations, getCallInvitation, loadCallHistory, expireStaleCallInvitations, respondToCallInvitation, type CallCredentials, type CallHistoryRow, type CallInvitation } from "./src/lib/calls";
 
 registerGlobals();
 
@@ -130,6 +130,7 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
   const [callCredentials, setCallCredentials] = useState<CallCredentials | null>(null);
   const [activeCallId, setActiveCallId] = useState<string | null>(null);
   const handledCallIds = useRef<Set<string>>(new Set());
+  const callTimeouts = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
   const [callLoading, setCallLoading] = useState(false);
   const [activeTab, setActiveTab] = useState<"chats" | "calls">("chats");
   const [callHistory, setCallHistory] = useState<Array<{ callId: string; title: string; video: boolean; status: string; createdAt: string; outgoing: boolean }>>([]);
@@ -237,9 +238,16 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
   }, [activeTab, userId]);
 
   async function acceptIncomingCall(invitation: CallInvitation) {
+    const timeout = callTimeouts.current.get(invitation.id);
+    if (timeout) clearTimeout(timeout);
+    callTimeouts.current.delete(invitation.id);
     const response = await respondToCallInvitation(invitation.id, "accepted");
     if (response.error) {
       Alert.alert("Could not accept call", response.error.message);
+      return;
+    }
+    if (response.data !== true) {
+      Alert.alert("Call expired", "This call is no longer ringing. You can check it in Calls history.");
       return;
     }
     const chatsResult = await loadChats(userId);
@@ -260,16 +268,42 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
   function showIncomingCall(invitation: CallInvitation) {
     if (handledCallIds.current.has(invitation.id)) return;
     handledCallIds.current.add(invitation.id);
+    if (Date.now() - new Date(invitation.created_at).getTime() >= 45000) {
+      void expireStaleCallInvitations();
+      return;
+    }
+    const timeout = setTimeout(() => {
+      callTimeouts.current.delete(invitation.id);
+      void expireStaleCallInvitations();
+    }, Math.max(0, 45000 - (Date.now() - new Date(invitation.created_at).getTime())));
+    callTimeouts.current.set(invitation.id, timeout);
     Alert.alert(
       invitation.video ? "Incoming video call" : "Incoming voice call",
       "Someone is calling you on Sampark.",
       [
-        { text: "Decline", style: "cancel", onPress: () => { void respondToCallInvitation(invitation.id, "rejected"); } },
+        { text: "Decline", style: "cancel", onPress: () => {
+          const timeout = callTimeouts.current.get(invitation.id);
+          if (timeout) clearTimeout(timeout);
+          callTimeouts.current.delete(invitation.id);
+          void respondToCallInvitation(invitation.id, "rejected");
+        } },
         { text: "Accept", onPress: () => { void acceptIncomingCall(invitation); } }
       ],
       { cancelable: false }
     );
   }
+
+  useEffect(() => {
+    void expireStaleCallInvitations();
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") void expireStaleCallInvitations();
+    });
+    return () => {
+      subscription.remove();
+      for (const timeout of callTimeouts.current.values()) clearTimeout(timeout);
+      callTimeouts.current.clear();
+    };
+  }, [userId]);
 
   useEffect(() => {
     const channel = supabase.channel("sampark-incoming-calls-" + userId)
