@@ -49,6 +49,14 @@ export async function createCommunity(name: string, description: string) {
   });
 }
 
+export async function isCommunityMember(communityId: string, userId: string) {
+  return supabase.from("community_members")
+    .select("user_id")
+    .eq("community_id", communityId)
+    .eq("user_id", userId)
+    .maybeSingle();
+}
+
 export async function joinCommunity(communityId: string, userId: string) {
   return supabase.from("community_members").insert({
     community_id: communityId,
@@ -69,9 +77,10 @@ export async function listCommunityPosts(communityId: string) {
     .limit(100);
 }
 
-export async function publishCommunityPost(communityId: string, body: string) {
+export async function publishCommunityPost(communityId: string, authorId: string, body: string) {
   return supabase.from("community_posts").insert({
     community_id: communityId,
+    author_id: authorId,
     body: body.trim(),
   });
 }
