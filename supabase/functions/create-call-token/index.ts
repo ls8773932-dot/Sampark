@@ -42,6 +42,7 @@ Deno.serve(async (req: Request) => {
     const body = await req.json().catch(() => ({}));
     const conversationId = body?.conversationId;
     const video = body?.video === true;
+    const callId = body?.callId;
     if (typeof conversationId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(conversationId)) {
       return Response.json({ error: "A valid conversationId is required." }, { status: 400, headers: corsHeaders });
     }
@@ -59,7 +60,23 @@ Deno.serve(async (req: Request) => {
       return Response.json({ error: "You are not a member of this conversation." }, { status: 403, headers: corsHeaders });
     }
 
-    const roomName = "sampark-" + conversationId;
+    if (typeof callId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(callId)) {
+      return Response.json({ error: "A valid callId is required." }, { status: 400, headers: corsHeaders });
+    }
+    const { data: invitation, error: invitationError } = await admin
+      .from("call_invitations")
+      .select("call_id")
+      .eq("call_id", callId)
+      .eq("conversation_id", conversationId)
+      .or("caller_id.eq." + authData.user.id + ",recipient_id.eq." + authData.user.id)
+      .in("status", ["ringing", "accepted"])
+      .limit(1)
+      .maybeSingle();
+    if (invitationError || !invitation) {
+      return Response.json({ error: "You are not an active participant in this call." }, { status: 403, headers: corsHeaders });
+    }
+
+    const roomName = "sampark-call-" + callId;
     const displayName = String(authData.user.user_metadata?.display_name || authData.user.email || "Sampark user").slice(0, 80);
     const token = new AccessToken(livekitApiKey, livekitApiSecret, {
       identity: authData.user.id,
