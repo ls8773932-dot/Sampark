@@ -14,9 +14,10 @@ import type { CallCredentials } from "../lib/calls";
 type Props = {
   credentials: CallCredentials;
   onEnd: () => void;
+  onConnected?: () => void;
 };
 
-export default function CallRoomScreen({ credentials, onEnd }: Props) {
+export default function CallRoomScreen({ credentials, onEnd, onConnected }: Props) {
   const [room] = useState(() => new Room({ adaptiveStream: { pixelDensity: "screen" } }));
   const [microphoneEnabled, setMicrophoneEnabled] = useState(true);
   const [cameraEnabled, setCameraEnabled] = useState(credentials.video);
@@ -36,6 +37,7 @@ export default function CallRoomScreen({ credentials, onEnd }: Props) {
         serverUrl={credentials.serverUrl}
         token={credentials.token}
         connect={true}
+        onConnected={onConnected}
         audio={true}
         video={credentials.video}
         room={room}
