@@ -283,6 +283,8 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
       void expireStaleCallInvitations();
       return;
     }
+    const latest = await getCallInvitation(invitation.id);
+    if (latest.error || !latest.data || latest.data.status !== "ringing") return;
     if (nativeCallUiReadyRef.current && Platform.OS !== "web") {
       try {
         const { data: caller } = await supabase.from("profiles").select("display_name").eq("id", invitation.caller_id).maybeSingle();
