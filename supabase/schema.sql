@@ -473,6 +473,24 @@ $;
 
 grant execute on function public.expire_stale_call_invitations() to authenticated;
 
+-- Server-side expiry: mark unanswered calls missed even when every client is offline.
+-- Supabase Cron uses pg_cron; enable the extension in Dashboard > Integrations > Cron
+-- if it is not already enabled for this project.
+create extension if not exists pg_cron with schema pg_catalog;
+grant usage on schema cron to postgres;
+grant all privileges on all tables in schema cron to postgres;
+
+select cron.schedule(
+  'sampark-expire-stale-calls',
+  '* * * * *',
+  $
+    update public.call_invitations
+    set status = 'missed', updated_at = now()
+    where status = 'ringing'
+      and created_at <= now() - interval '45 seconds';
+  $
+);
+
 
 -- Ensure call invitations are added even if messages were already published.
 do $$
