@@ -63,7 +63,12 @@ The app now includes LiveKit room UI, chat-level voice/video call actions, call 
 
 The LiveKit API secret is used only by the Edge Function. Never expose it in Expo environment variables prefixed with `EXPO_PUBLIC_`.
 
+## Call history
+- The Calls tab lists recent voice/video calls, direction, status, and date.
+- Group calls are consolidated into one history row per call ID.
+- Call history reads the caller/recipient invitation records visible to the signed-in account.
+
 ## Next milestones
-1. Native full-screen ringing UI, call timeouts/missed-call history, simultaneous-call handling, and call lifecycle cleanup.
+1. Live mute/camera/speaker controls inside the active call, native full-screen ringing UI, call timeouts, simultaneous-call handling, and call lifecycle cleanup.
 2. Attachment thumbnails for video and in-app document preview.
 3. Audited end-to-end encryption and Hindi/other Indian-language localization.
