@@ -17,8 +17,6 @@ export default function StatusScreen({ userId, displayName }: { userId: string; 
 
   useEffect(() => {
     void refresh();
-    const channel = (awaitlessRealtimeChannel());
-    return () => { void channel; };
   }, [refresh]);
 
   async function post() {
@@ -71,8 +69,6 @@ export default function StatusScreen({ userId, displayName }: { userId: string; 
   );
 }
 
-// Realtime subscription is added after the database publication is enabled in the setup SQL.
-function awaitlessRealtimeChannel() { return null; }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#F7F8FC", paddingHorizontal: 18, paddingTop: 18 },
