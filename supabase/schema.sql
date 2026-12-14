@@ -390,15 +390,55 @@ create policy "Conversation members can invite other members"
     and public.is_conversation_member(conversation_id, recipient_id)
   );
 
+-- State changes go through narrow SECURITY DEFINER RPCs so clients cannot
+-- rewrite call participants, room IDs, or conversation IDs.
 drop policy if exists "Recipient can respond to call invitation" on public.call_invitations;
-create policy "Recipient can respond to call invitation"
-  on public.call_invitations for update to authenticated
-  using (recipient_id = auth.uid() and status = 'ringing')
-  with check (recipient_id = auth.uid() and status in ('accepted', 'rejected', 'missed'));
-
 drop policy if exists "Caller can end call invitation" on public.call_invitations;
-create policy "Caller can end call invitation"
-  on public.call_invitations for update to authenticated
-  using (caller_id = auth.uid())
-  with check (caller_id = auth.uid() and status in ('cancelled', 'ended'));
+revoke update on public.call_invitations from authenticated;
+
+create or replace function public.respond_to_call_invitation(invitation_id uuid, response text)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+  changed integer;
+begin
+  if auth.uid() is null then raise exception 'Authentication required'; end if;
+  if response not in ('accepted', 'rejected', 'missed') then
+    raise exception 'Invalid call response';
+  end if;
+  update public.call_invitations
+    set status = response, updated_at = now()
+    where id = invitation_id and recipient_id = auth.uid() and status = 'ringing';
+  get diagnostics changed = row_count;
+  return changed = 1;
+end;
+$;
+
+create or replace function public.end_call_invitations(target_call_id uuid, final_status text)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+  changed integer;
+begin
+  if auth.uid() is null then raise exception 'Authentication required'; end if;
+  if final_status not in ('cancelled', 'ended') then
+    raise exception 'Invalid call end status';
+  end if;
+  update public.call_invitations
+    set status = final_status, updated_at = now()
+    where call_id = target_call_id and caller_id = auth.uid()
+      and status in ('ringing', 'accepted');
+  get diagnostics changed = row_count;
+  return changed;
+end;
+$;
+
+grant execute on function public.respond_to_call_invitation(uuid, text) to authenticated;
+grant execute on function public.end_call_invitations(uuid, text) to authenticated;
 
