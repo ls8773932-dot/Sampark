@@ -18,6 +18,7 @@ import VoipPushNotification from "react-native-voip-push-notification";
 import { registerGlobals } from "@livekit/react-native";
 import CallRoomScreen from "./src/components/CallRoomScreen";
 import StatusScreen from "./src/components/StatusScreen";
+import CommunitiesScreen from "./src/components/CommunitiesScreen";
 import { createCallCredentials, createCallInvitations, endCallInvitations, getCallInvitation, getCallInvitationByCallId, hasActiveCallInvitations, loadCallHistory, expireStaleCallInvitations, respondToCallInvitation, type CallCredentials, type CallHistoryRow, type CallInvitation } from "./src/lib/calls";
 
 registerGlobals();
@@ -160,7 +161,7 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
   const pendingCallIds = useRef<Set<string>>(new Set());
   const callTimeouts = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
   const [callLoading, setCallLoading] = useState(false);
-  const [activeTab, setActiveTab] = useState<"chats" | "status" | "calls">("chats");
+  const [activeTab, setActiveTab] = useState<"chats" | "status" | "communities" | "calls">("chats");
   const [callHistory, setCallHistory] = useState<Array<{ callId: string; title: string; video: boolean; status: string; createdAt: string; outgoing: boolean }>>([]);
   const [loadingCallHistory, setLoadingCallHistory] = useState(false);
   const handledNotificationIds = useRef<Set<string>>(new Set());
@@ -914,6 +915,8 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
       <View style={{ flex: 1 }}>
         {activeTab === "status" ? (
           <StatusScreen userId={userId} displayName={displayName} />
+        ) : activeTab === "communities" ? (
+          <CommunitiesScreen userId={userId} />
         ) : activeTab === "chats" ? (
           <View style={{ flex: 1 }}>
             <View style={styles.search}>
@@ -1006,7 +1009,7 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
       <View style={styles.bottomNav}>
         <Pressable onPress={() => { setActiveTab("chats"); setSearch(""); }}><Text style={activeTab === "chats" ? styles.activeTab : styles.tab}>●  Chats</Text></Pressable>
         <Pressable onPress={() => { setActiveTab("status"); setSearch(""); setGroupMode(false); }}><Text style={activeTab === "status" ? styles.activeTab : styles.tab}>◉  Updates</Text></Pressable>
-        <Text style={styles.tab}>▦  Communities</Text>
+        <Pressable onPress={() => { setActiveTab("communities"); setSearch(""); setGroupMode(false); }}><Text style={activeTab === "communities" ? styles.activeTab : styles.tab}>▦  Communities</Text></Pressable>
         <Pressable onPress={() => { setActiveTab("calls"); setSearch(""); setGroupMode(false); }}><Text style={activeTab === "calls" ? styles.activeTab : styles.tab}>◎  Calls</Text></Pressable>
       </View>
         <Modal visible={!!incomingCall} transparent animationType="fade" statusBarTranslucent onRequestClose={() => {}}>
