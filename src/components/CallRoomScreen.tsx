@@ -57,7 +57,7 @@ export default function CallRoomScreen({ credentials, language, onEnd, onConnect
           <Text style={styles.heading}>{translate(language, credentials.video ? "videoCall" : "voiceCall")}</Text>
           <Text style={styles.subheading}>{translate(language, "connectedRoom")}</Text>
         </View>
-        {credentials.video ? <CallVideoGrid /> : (
+        {credentials.video ? <CallVideoGrid language={language} /> : (
           <View style={styles.voicePanel}>
             <View style={styles.avatar}><Text style={styles.avatarText}>S</Text></View>
             <Text style={styles.voiceTitle}>{translate(language, "samparkVoiceCall")}</Text>
@@ -138,7 +138,7 @@ export default function CallRoomScreen({ credentials, language, onEnd, onConnect
   );
 }
 
-function CallVideoGrid() {
+function CallVideoGrid({ language }: { language: LanguageCode }) {
   const tracks = useTracks([Track.Source.Camera]);
   const renderTrack = ({ item }: { item: TrackReferenceOrPlaceholder }) => (
     <View style={styles.videoTile}>
