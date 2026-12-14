@@ -26,11 +26,15 @@ Sampark is a cross-platform messaging app starter for Android and iOS, built wit
 - End-to-end encryption, media upload validation, abuse reporting, blocking, rate limits, push notifications, and secure voice/video calling are not implemented yet.
 - Do not use this starter for sensitive real-world conversations until the security model has been independently reviewed.
 
+## Implemented messaging foundation
+- Search registered users by public display name.
+- Start or reopen a one-to-one conversation.
+- Load and send text messages.
+- Receive new messages through Supabase Realtime.
+
 ## Next milestones
-1. Contact discovery and user search.
-2. Create direct and group conversations.
-3. Real-time message list and send flow.
-4. Image, video, and document uploads.
-5. Push notifications.
-6. Audited end-to-end encryption and voice/video calling.
-7. Hindi and other Indian-language localization.
+1. Group conversations and membership management.
+2. Image, video, and document uploads.
+3. Push notifications.
+4. Audited end-to-end encryption and voice/video calling.
+5. Hindi and other Indian-language localization.
