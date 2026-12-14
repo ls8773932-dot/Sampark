@@ -57,7 +57,7 @@ public class SamparkCallMessagingService extends FirebaseMessagingService {
     String title = video ? "Incoming video call" : "Incoming voice call";
 
     Notification notification = new NotificationCompat.Builder(this, CHANNEL_ID)
-      .setSmallIcon(getApplicationInfo().icon)
+      .setSmallIcon(android.R.drawable.sym_call_incoming)
       .setContentTitle(title)
       .setContentText(caller + " is calling you")
       .setCategory(NotificationCompat.CATEGORY_CALL)
