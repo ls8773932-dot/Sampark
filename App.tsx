@@ -132,6 +132,7 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
   const [activeCallId, setActiveCallId] = useState<string | null>(null);
   const [activeCallOutgoing, setActiveCallOutgoing] = useState(false);
   const [nativeCallUiReady, setNativeCallUiReady] = useState(false);
+  const nativeCallUiReadyRef = useRef(false);
   const activeCallIdRef = useRef<string | null>(null);
   const [incomingCall, setIncomingCall] = useState<CallInvitation | null>(null);
   const handledCallIds = useRef<Set<string>>(new Set());
@@ -271,7 +272,6 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
     activeCallIdRef.current = invitation.call_id;
     setActiveCallOutgoing(false);
     setCallCredentials(credentials.data);
-    if (Platform.OS === "android") RNCallKeep.setCurrentCallActive(invitation.call_id);
   }
 
   async function showIncomingCall(invitation: CallInvitation) {
@@ -281,7 +281,7 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
       void expireStaleCallInvitations();
       return;
     }
-    if (nativeCallUiReady && Platform.OS !== "web") {
+    if (nativeCallUiReadyRef.current && Platform.OS !== "web") {
       try {
         const { data: caller } = await supabase.from("profiles").select("display_name").eq("id", invitation.caller_id).maybeSingle();
         await RNCallKeep.displayIncomingCall(
@@ -341,7 +341,7 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
     });
 
     RNCallKeep.setup({
-      ios: { appName: "Sampark", supportsVideo: true },
+      ios: { appName: "Sampark" },
       android: {
         alertTitle: "Phone account permission",
         alertDescription: "Sampark needs permission to manage voice and video calls.",
@@ -358,7 +358,7 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
     }).then(() => {
       if (!alive) return;
       RNCallKeep.setReachable();
-      if (Platform.OS === "android") RNCallKeep.setAvailable(true);
+      nativeCallUiReadyRef.current = true;
       setNativeCallUiReady(true);
     }).catch((error) => {
       console.warn("Native call UI setup failed:", error);
