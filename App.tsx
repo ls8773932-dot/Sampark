@@ -16,7 +16,7 @@ import Constants from "expo-constants";
 import RNCallKeep from "react-native-callkeep";
 import { registerGlobals } from "@livekit/react-native";
 import CallRoomScreen from "./src/components/CallRoomScreen";
-import { createCallCredentials, createCallInvitations, endCallInvitations, getCallInvitation, getCallInvitationByCallId, loadCallHistory, expireStaleCallInvitations, respondToCallInvitation, type CallCredentials, type CallHistoryRow, type CallInvitation } from "./src/lib/calls";
+import { createCallCredentials, createCallInvitations, endCallInvitations, getCallInvitation, getCallInvitationByCallId, hasActiveCallInvitations, loadCallHistory, expireStaleCallInvitations, respondToCallInvitation, type CallCredentials, type CallHistoryRow, type CallInvitation } from "./src/lib/calls";
 
 registerGlobals();
 
@@ -340,12 +340,12 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
     });
 
     const endSubscription = RNCallKeep.addEventListener("endCall", async ({ callUUID }) => {
-      const timeout = callTimeouts.current.get(callUUID);
-      if (timeout) clearTimeout(timeout);
-      callTimeouts.current.delete(callUUID);
       setIncomingCall((current) => current?.call_id === callUUID ? null : current);
       const result = await getCallInvitationByCallId(callUUID, userId);
       if (!result.error && result.data) {
+        const timeout = callTimeouts.current.get(result.data.id);
+        if (timeout) clearTimeout(timeout);
+        callTimeouts.current.delete(result.data.id);
         if (result.data.status === "ringing") {
           await respondToCallInvitation(result.data.id, "rejected");
         } else if (result.data.status === "accepted") {
@@ -434,6 +434,23 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
         if (timeout) clearTimeout(timeout);
         callTimeouts.current.delete(updated.id);
         setIncomingCall((current) => current?.id === updated.id ? null : current);
+        if (Platform.OS !== "web" && nativeCallUiReadyRef.current) {
+          RNCallKeep.reportEndCallWithUUID(updated.call_id, updated.status === "missed" ? 3 : 2);
+        }
+        if (activeCallIdRef.current === updated.call_id) {
+          activeCallIdRef.current = null;
+          setActiveCallId(null);
+          setCallCredentials(null);
+        }
+      })
+      .on("postgres_changes", {
+        event: "UPDATE", schema: "public", table: "call_invitations",
+        filter: "caller_id=eq." + userId
+      }, async (payload) => {
+        const updated = payload.new as CallInvitation;
+        if (updated.status === "ringing" || updated.status === "accepted") return;
+        const active = await hasActiveCallInvitations(updated.call_id);
+        if (active.error || active.active) return;
         if (Platform.OS !== "web" && nativeCallUiReadyRef.current) {
           RNCallKeep.reportEndCallWithUUID(updated.call_id, updated.status === "missed" ? 3 : 2);
         }
@@ -616,7 +633,6 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
     setCallLoading(false);
     if (result.error || !result.data) {
       await endCallInvitations(invitationResult.data, "cancelled");
-      if (Platform.OS !== "web" && nativeCallUiReady) RNCallKeep.endCall(invitationResult.data);
       Alert.alert("Call unavailable", result.error?.message || "Could not start this call. Check the call server setup.");
       return;
     }
