@@ -540,9 +540,10 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
       }).catch((error) => console.warn("Could not register iOS VoIP token:", error));
     };
 
-    const voipNotificationListener = (payload: Record<string, unknown>) => {
+    const voipNotificationListener = (payload: object) => {
       if (!active || Platform.OS !== "ios") return;
-      const invitationId = typeof payload.callInvitationId === "string" ? payload.callInvitationId : "";
+      const data = payload as Record<string, unknown>;
+      const invitationId = typeof data.callInvitationId === "string" ? data.callInvitationId : "";
       if (!invitationId) return;
       void getCallInvitation(invitationId).then((result) => {
         if (!result.error && result.data?.status === "ringing") {
