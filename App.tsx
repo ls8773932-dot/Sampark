@@ -6,7 +6,7 @@ import {
 import type { Session } from "@supabase/supabase-js";
 import { signIn, signOut, signUp } from "./src/lib/auth";
 import { isSupabaseConfigured, supabase } from "./src/lib/supabase";
-import { findPeople, loadChats, loadMessages, sendMessage, startDirectChat } from "./src/lib/chat";
+import { createGroupChat, findPeople, loadChats, loadMessages, sendMessage, startDirectChat } from "./src/lib/chat";
 import type { ChatSummary, Person } from "./src/lib/chat";
 
 type MessageRow = { id: string; conversation_id: string; sender_id: string; body: string; created_at: string };
@@ -104,6 +104,9 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
   const [draft, setDraft] = useState("");
   const [loadingChats, setLoadingChats] = useState(true);
   const [sending, setSending] = useState(false);
+  const [groupMode, setGroupMode] = useState(false);
+  const [groupTitle, setGroupTitle] = useState("");
+  const [selectedPeople, setSelectedPeople] = useState<string[]>([]);
 
   async function refreshChats() {
     const result = await loadChats(userId);
@@ -168,6 +171,37 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
     await refreshChats();
   }
 
+  function togglePerson(personId: string) {
+    setSelectedPeople((current) => current.includes(personId)
+      ? current.filter((id) => id !== personId)
+      : [...current, personId]);
+  }
+
+  async function handleCreateGroup() {
+    if (!groupTitle.trim() || selectedPeople.length < 1) {
+      Alert.alert("Group details needed", "Enter a group name and select at least one other person.");
+      return;
+    }
+    const result = await createGroupChat(groupTitle, selectedPeople);
+    if (result.error || !result.data) {
+      Alert.alert("Could not create group", result.error?.message || "Please try again.");
+      return;
+    }
+    const newChat: ChatSummary = {
+      id: result.data as string,
+      title: groupTitle.trim(),
+      lastMessage: "Group created",
+      updatedAt: new Date().toISOString()
+    };
+    setActiveChat(newChat);
+    setGroupMode(false);
+    setGroupTitle("");
+    setSelectedPeople([]);
+    setSearch("");
+    setPeople([]);
+    await refreshChats();
+  }
+
   async function handleSend() {
     const body = draft.trim();
     if (!activeChat || !body || sending) return;
@@ -216,15 +250,16 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
       <StatusBar barStyle="dark-content" backgroundColor="#F7F8FC" />
       <View style={styles.header}>
         <View><Text style={styles.brand}>Sampark</Text><Text style={styles.tagline}>Namaste, {displayName}</Text></View>
-        <Pressable onPress={onSignOut}><Text style={styles.signOut}>Sign out</Text></Pressable>
+        <View style={styles.headerActions}><Pressable onPress={() => { setGroupMode(!groupMode); setSelectedPeople([]); setGroupTitle(""); setSearch(""); }}><Text style={styles.groupButton}>{groupMode ? "Cancel" : "+ Group"}</Text></Pressable><Pressable onPress={onSignOut}><Text style={styles.signOut}>Sign out</Text></Pressable></View>
       </View>
       <View style={styles.search}><TextInput value={search} onChangeText={setSearch} placeholder="Search people by name..." placeholderTextColor="#8A94A6" style={styles.searchInput} autoCapitalize="none" /></View>
+      {groupMode ? <View style={styles.groupPanel}><TextInput value={groupTitle} onChangeText={setGroupTitle} placeholder="Group name" placeholderTextColor="#8A94A6" style={styles.groupTitleInput} /><Text style={styles.groupHint}>Select people to add ({selectedPeople.length} selected)</Text><Pressable onPress={handleCreateGroup} style={styles.createGroupButton}><Text style={styles.createGroupText}>Create group</Text></Pressable></View> : null}
       {search.trim() ? <>
         <Text style={styles.sectionTitle}>People</Text>
-        {people.map((person) => <Pressable key={person.id} onPress={() => openPerson(person)} style={styles.personRow}>
+        {people.map((person) => <Pressable key={person.id} onPress={() => groupMode ? togglePerson(person.id) : openPerson(person)} style={styles.personRow}>
           <View style={styles.avatar}><Text style={styles.avatarText}>{(person.display_name || "S").charAt(0).toUpperCase()}</Text></View>
-          <View style={styles.personCopy}><Text style={styles.personName}>{person.display_name || "Sampark user"}</Text><Text style={styles.personHint}>Tap to start a private chat</Text></View>
-          <Text style={styles.openArrow}>›</Text>
+          <View style={styles.personCopy}><Text style={styles.personName}>{person.display_name || "Sampark user"}</Text><Text style={styles.personHint}>{groupMode ? "Tap to select for group" : "Tap to start a private chat"}</Text></View>
+          {groupMode ? <Text style={styles.openArrow}>{selectedPeople.includes(person.id) ? "✓" : "+"}</Text> : <Text style={styles.openArrow}>›</Text>}
         </Pressable>)}
         {people.length === 0 ? <Text style={styles.emptyText}>No matching people found yet.</Text> : null}
       </> : <>
@@ -262,6 +297,13 @@ const styles = StyleSheet.create({
   footnote: { color: "#9AA3B1", textAlign: "center", fontSize: 11, marginTop: 14 },
   header: { paddingHorizontal: 22, paddingTop: 18, paddingBottom: 20, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   signOut: { color: "#315E91", fontWeight: "700" },
+  headerActions: { flexDirection: "row", alignItems: "center", gap: 14 },
+  groupButton: { color: "#1D6B58", fontWeight: "800" },
+  groupPanel: { marginHorizontal: 20, marginBottom: 14, padding: 12, borderRadius: 14, backgroundColor: "#EAF2EF" },
+  groupTitleInput: { minHeight: 44, borderRadius: 10, paddingHorizontal: 12, backgroundColor: "#FFFFFF", color: "#1D2A3B" },
+  groupHint: { color: "#55776C", fontSize: 12, marginTop: 8 },
+  createGroupButton: { marginTop: 10, minHeight: 42, borderRadius: 10, backgroundColor: "#1D6B58", alignItems: "center", justifyContent: "center" },
+  createGroupText: { color: "#FFFFFF", fontWeight: "700" },
   search: { marginHorizontal: 20, paddingHorizontal: 14, borderRadius: 14, backgroundColor: "#EDEFF5", marginBottom: 18 },
   searchInput: { minHeight: 48, color: "#1D2A3B", fontSize: 14 },
   sectionRow: { marginHorizontal: 22, marginTop: 8, marginBottom: 12, flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
