@@ -49,6 +49,15 @@ Sampark is a cross-platform messaging app starter for Android and iOS, built wit
 5. In Supabase Dashboard, create a Database Webhook for `public.messages`, event `INSERT`, pointing to `/functions/v1/send-chat-notification` and send header `x-sampark-webhook-secret` with the same secret value.
 6. Create a development build; remote push notifications do not work in Expo Go on Android.
 
+## Native call push groundwork
+
+- Added `public.call_push_tokens` for separate iOS PushKit VoIP and Android FCM registration tokens. The table intentionally has no client write policies.
+- Added `register-call-push-token`, a JWT-verified Edge Function that associates a native token with the currently signed-in user. Deploy it with `supabase functions deploy register-call-push-token`.
+- The mobile app does not yet collect native PushKit/FCM tokens or call this endpoint. Do not manually insert fake tokens.
+- iOS requires a real PushKit token, the Apple VoIP push entitlement/capability, and a server request to APNs with `apns-push-type: voip`; Apple requires every received VoIP push to be reported to CallKit promptly. See [Apple PushKit guidance](https://developer.apple.com/documentation/pushkit/responding-to-voip-notifications-from-pushkit).
+- Android needs native FCM registration and a high-priority data message handler that reports the incoming call to CallKeep/Telecom. Expo's regular notification token is not an FCM registration token for this native call path.
+- Do not send VoIP pushes as generic alerts or for chat messages. Configure APNs VoIP credentials and Firebase service-account credentials only as Supabase Edge Function secrets; never commit them.
+
 ## Initial voice/video calling setup
 The app now includes LiveKit room UI, chat-level voice/video call actions, call invitation records, native CallKit/Android ConnectionService call UI through React Native CallKeep, incoming-call push payloads, and a Supabase Edge Function that issues short-lived room tokens only after validating the signed-in user, conversation membership, and active call invitation.
 
@@ -71,6 +80,6 @@ The LiveKit API secret is used only by the Edge Function. Never expose it in Exp
 - Unanswered invitations expire after 45 seconds. The app rejects late acceptance, and a Supabase Cron job marks expired ringing records as missed every minute even when all phones are offline. Enable the `pg_cron` extension under Dashboard → Integrations → Cron before running `supabase/schema.sql` if it is not already enabled. The job is named `sampark-expire-stale-calls`; monitor its runs in the Cron dashboard.
 
 ## Next milestones
-1. Native OS-level full-screen ringing UI (CallKit on iOS / Android ConnectionService), simultaneous-call handling, and call lifecycle cleanup.
+1. Native PushKit/FCM token collection and terminated-app wake-up, APNs VoIP + FCM server delivery, simultaneous-call handling, and call lifecycle cleanup.
 2. Attachment thumbnails for video and in-app document preview.
 3. Audited end-to-end encryption and Hindi/other Indian-language localization.
