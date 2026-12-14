@@ -998,18 +998,18 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
         ) : activeTab === "chats" ? (
           <View style={{ flex: 1 }}>
             <View style={styles.search}>
-              <TextInput value={search} onChangeText={setSearch} placeholder="Search people by name..." placeholderTextColor="#8A94A6" style={styles.searchInput} autoCapitalize="none" />
+              <TextInput value={search} onChangeText={setSearch} placeholder={translate(language, "searchPeople")} placeholderTextColor="#8A94A6" style={styles.searchInput} autoCapitalize="none" />
             </View>
             {groupMode ? (
               <View style={styles.groupPanel}>
-                <TextInput value={groupTitle} onChangeText={setGroupTitle} placeholder="Group name" placeholderTextColor="#8A94A6" style={styles.groupTitleInput} />
-                <Text style={styles.groupHint}>Select people to add ({selectedPeople.length} selected)</Text>
-                <Pressable onPress={handleCreateGroup} style={styles.createGroupButton}><Text style={styles.createGroupText}>Create group</Text></Pressable>
+                <TextInput value={groupTitle} onChangeText={setGroupTitle} placeholder={translate(language, "groupName")} placeholderTextColor="#8A94A6" style={styles.groupTitleInput} />
+                <Text style={styles.groupHint}>{translate(language, "selectPeople")} ({selectedPeople.length} selected)</Text>
+                <Pressable onPress={handleCreateGroup} style={styles.createGroupButton}><Text style={styles.createGroupText}>{translate(language, "createGroup")}</Text></Pressable>
               </View>
             ) : null}
             {search.trim() ? (
               <View>
-                <Text style={styles.sectionTitle}>People</Text>
+                <Text style={styles.sectionTitle}>{translate(language, "people")}</Text>
                 {people.map((person) => (
                   <Pressable key={person.id} onPress={() => groupMode ? togglePerson(person.id) : openPerson(person)} style={styles.personRow}>
                     <View style={styles.avatar}><Text style={styles.avatarText}>{(person.display_name || "S").charAt(0).toUpperCase()}</Text></View>
@@ -1041,8 +1041,8 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
                     {chats.length === 0 ? (
                       <View style={styles.empty}>
                         <View style={styles.emptyIcon}><Text style={styles.emptyIconText}>✉</Text></View>
-                        <Text style={styles.emptyTitle}>No chats yet</Text>
-                        <Text style={styles.emptyText}>Search for someone's display name above to start a private conversation.</Text>
+                        <Text style={styles.emptyTitle}>{translate(language, "noChats")}</Text>
+                        <Text style={styles.emptyText}>{translate(language, "noChatsHint")}</Text>
                       </View>
                     ) : null}
                   </ScrollView>
@@ -1053,7 +1053,7 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
         ) : (
           <View style={{ flex: 1 }}>
             <View style={styles.sectionRow}>
-              <Text style={styles.sectionTitle}>Recent calls</Text>
+              <Text style={styles.sectionTitle}>{translate(language, "recentCalls")}</Text>
               <Pressable onPress={refreshCallHistory}><Text style={styles.groupButton}>Refresh</Text></Pressable>
             </View>
             {loadingCallHistory ? (
@@ -1075,8 +1075,8 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
                 {callHistory.length === 0 ? (
                   <View style={styles.empty}>
                     <View style={styles.emptyIcon}><Text style={styles.emptyIconText}>☎</Text></View>
-                    <Text style={styles.emptyTitle}>No calls yet</Text>
-                    <Text style={styles.emptyText}>Your voice and video call history will appear here.</Text>
+                    <Text style={styles.emptyTitle}>{translate(language, "noCalls")}</Text>
+                    <Text style={styles.emptyText}>{translate(language, "noCallsHint")}</Text>
                   </View>
                 ) : null}
               </ScrollView>
