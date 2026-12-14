@@ -505,7 +505,7 @@ begin
   get diagnostics changed = row_count;
   return changed;
 end;
-$;
+$$;
 
 revoke all on function public.expire_stale_call_invitations() from public, anon;
 grant execute on function public.expire_stale_call_invitations() to authenticated;
