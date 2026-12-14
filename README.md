@@ -84,6 +84,12 @@ The LiveKit API secret is used only by the Edge Function. Never expose it in Exp
 - Call history reads the caller/recipient invitation records visible to the signed-in account.
 - Unanswered invitations expire after 45 seconds. The app rejects late acceptance, and a Supabase Cron job marks expired ringing records as missed every minute even when all phones are offline. Enable the `pg_cron` extension under Dashboard → Integrations → Cron before running `supabase/schema.sql` if it is not already enabled. The job is named `sampark-expire-stale-calls`; monitor its runs in the Cron dashboard.
 
+## Communities foundation
+
+- Discover public communities, create a community, join or leave, and publish/read member-only text discussions.
+- Community membership and post access are protected by Row Level Security. Only the community owner can remain as owner; members cannot leave an owner-owned community through the member-delete policy.
+- Run the updated `supabase/schema.sql` in the Supabase SQL Editor before using Communities. Private/invite-only communities, moderators, channels, media posts, reporting, and moderation tools are not implemented yet.
+
 ## Next milestones
 1. Validate APNs VoIP and Android FCM delivery on signed physical devices; add Android terminated-state Telecom integration, simultaneous-call handling, and robust call lifecycle cleanup. The server delivery and native registration code are present but are not verified until credentials are configured and real-device tests pass.
 2. Restrict status visibility to the user’s contacts, then add photo/video status uploads and status-view receipts.
