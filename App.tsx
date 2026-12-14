@@ -17,6 +17,7 @@ import RNCallKeep from "react-native-callkeep";
 import VoipPushNotification from "react-native-voip-push-notification";
 import { registerGlobals } from "@livekit/react-native";
 import CallRoomScreen from "./src/components/CallRoomScreen";
+import StatusScreen from "./src/components/StatusScreen";
 import { createCallCredentials, createCallInvitations, endCallInvitations, getCallInvitation, getCallInvitationByCallId, hasActiveCallInvitations, loadCallHistory, expireStaleCallInvitations, respondToCallInvitation, type CallCredentials, type CallHistoryRow, type CallInvitation } from "./src/lib/calls";
 
 registerGlobals();
@@ -159,7 +160,7 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
   const pendingCallIds = useRef<Set<string>>(new Set());
   const callTimeouts = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
   const [callLoading, setCallLoading] = useState(false);
-  const [activeTab, setActiveTab] = useState<"chats" | "calls">("chats");
+  const [activeTab, setActiveTab] = useState<"chats" | "status" | "calls">("chats");
   const [callHistory, setCallHistory] = useState<Array<{ callId: string; title: string; video: boolean; status: string; createdAt: string; outgoing: boolean }>>([]);
   const [loadingCallHistory, setLoadingCallHistory] = useState(false);
   const handledNotificationIds = useRef<Set<string>>(new Set());
@@ -911,7 +912,9 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
         <View style={styles.headerActions}><Pressable onPress={() => { setGroupMode(!groupMode); setSelectedPeople([]); setGroupTitle(""); setSearch(""); }}><Text style={styles.groupButton}>{groupMode ? "Cancel" : "+ Group"}</Text></Pressable><Pressable onPress={onSignOut}><Text style={styles.signOut}>Sign out</Text></Pressable></View>
       </View>
       <View style={{ flex: 1 }}>
-        {activeTab === "chats" ? (
+        {activeTab === "status" ? (
+          <StatusScreen userId={userId} displayName={displayName} />
+        ) : activeTab === "chats" ? (
           <View style={{ flex: 1 }}>
             <View style={styles.search}>
               <TextInput value={search} onChangeText={setSearch} placeholder="Search people by name..." placeholderTextColor="#8A94A6" style={styles.searchInput} autoCapitalize="none" />
@@ -1002,7 +1005,7 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
       </View>
       <View style={styles.bottomNav}>
         <Pressable onPress={() => { setActiveTab("chats"); setSearch(""); }}><Text style={activeTab === "chats" ? styles.activeTab : styles.tab}>●  Chats</Text></Pressable>
-        <Text style={styles.tab}>◉  Updates</Text>
+        <Pressable onPress={() => { setActiveTab("status"); setSearch(""); setGroupMode(false); }}><Text style={activeTab === "status" ? styles.activeTab : styles.tab}>◉  Updates</Text></Pressable>
         <Text style={styles.tab}>▦  Communities</Text>
         <Pressable onPress={() => { setActiveTab("calls"); setSearch(""); setGroupMode(false); }}><Text style={activeTab === "calls" ? styles.activeTab : styles.tab}>◎  Calls</Text></Pressable>
       </View>
