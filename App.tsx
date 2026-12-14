@@ -13,6 +13,8 @@ import * as ImagePicker from "expo-image-picker";
 import * as DocumentPicker from "expo-document-picker";
 import * as Notifications from "expo-notifications";
 import Constants from "expo-constants";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { LANGUAGES, translate, type LanguageCode } from "./src/lib/i18n";
 import RNCallKeep from "react-native-callkeep";
 import VoipPushNotification from "react-native-voip-push-notification";
 import { registerGlobals } from "@livekit/react-native";
@@ -165,6 +167,22 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
   const [callHistory, setCallHistory] = useState<Array<{ callId: string; title: string; video: boolean; status: string; createdAt: string; outgoing: boolean }>>([]);
   const [loadingCallHistory, setLoadingCallHistory] = useState(false);
   const handledNotificationIds = useRef<Set<string>>(new Set());
+  const [language, setLanguage] = useState<LanguageCode>("en");
+  const [languageModalVisible, setLanguageModalVisible] = useState(false);
+
+  useEffect(() => {
+    let mounted = true;
+    AsyncStorage.getItem("sampark-language").then((saved) => {
+      if (mounted && saved && LANGUAGES.some((item) => item.code === saved)) setLanguage(saved as LanguageCode);
+    }).catch((error) => console.warn("Could not load language preference:", error));
+    return () => { mounted = false; };
+  }, []);
+
+  function changeLanguage(next: LanguageCode) {
+    setLanguage(next);
+    setLanguageModalVisible(false);
+    void AsyncStorage.setItem("sampark-language", next).catch((error) => console.warn("Could not save language preference:", error));
+  }
 
   useEffect(() => {
     let mounted = true;
@@ -879,6 +897,25 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
             </Pressable>
           </View>
         </KeyboardAvoidingView>
+        <Modal visible={languageModalVisible} transparent animationType="slide" onRequestClose={() => setLanguageModalVisible(false)}>
+          <View style={styles.languageBackdrop}>
+            <View style={styles.languageSheet}>
+              <View style={styles.languageHeader}>
+                <Text style={styles.languageTitle}>{translate(language, "chooseLanguage")}</Text>
+                <Pressable onPress={() => setLanguageModalVisible(false)}><Text style={styles.groupButton}>{translate(language, "cancel")}</Text></Pressable>
+              </View>
+              <ScrollView>
+                {LANGUAGES.map((item) => (
+                  <Pressable key={item.code} onPress={() => changeLanguage(item.code)} style={styles.languageOption}>
+                    <Text style={styles.languageOptionText}>{item.nativeName}</Text>
+                    <Text style={styles.languageOptionEnglish}>{item.name}</Text>
+                    {language === item.code ? <Text style={styles.languageSelected}>✓</Text> : null}
+                  </Pressable>
+                ))}
+              </ScrollView>
+            </View>
+          </View>
+        </Modal>
         <Modal visible={!!incomingCall} transparent animationType="fade" statusBarTranslucent onRequestClose={() => {}}>
           <View style={styles.incomingCallBackdrop}>
             <View style={styles.incomingCallCard}>
@@ -909,8 +946,12 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
     <SafeAreaView style={styles.safe}>
       <StatusBar barStyle="dark-content" backgroundColor="#F7F8FC" />
       <View style={styles.header}>
-        <View><Text style={styles.brand}>Sampark</Text><Text style={styles.tagline}>Namaste, {displayName}</Text></View>
-        <View style={styles.headerActions}><Pressable onPress={() => { setGroupMode(!groupMode); setSelectedPeople([]); setGroupTitle(""); setSearch(""); }}><Text style={styles.groupButton}>{groupMode ? "Cancel" : "+ Group"}</Text></Pressable><Pressable onPress={onSignOut}><Text style={styles.signOut}>Sign out</Text></Pressable></View>
+        <View><Text style={styles.brand}>Sampark</Text><Text style={styles.tagline}>{translate(language, "namaste")}, {displayName}</Text></View>
+        <View style={styles.headerActions}>
+          <Pressable onPress={() => setLanguageModalVisible(true)}><Text style={styles.groupButton}>{translate(language, "language")}</Text></Pressable>
+          <Pressable onPress={() => { setGroupMode(!groupMode); setSelectedPeople([]); setGroupTitle(""); setSearch(""); }}><Text style={styles.groupButton}>{groupMode ? translate(language, "cancel") : "+ " + translate(language, "group")}</Text></Pressable>
+          <Pressable onPress={onSignOut}><Text style={styles.signOut}>{translate(language, "signOut")}</Text></Pressable>
+        </View>
       </View>
       <View style={{ flex: 1 }}>
         {activeTab === "status" ? (
@@ -1007,10 +1048,10 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
         )}
       </View>
       <View style={styles.bottomNav}>
-        <Pressable onPress={() => { setActiveTab("chats"); setSearch(""); }}><Text style={activeTab === "chats" ? styles.activeTab : styles.tab}>●  Chats</Text></Pressable>
-        <Pressable onPress={() => { setActiveTab("status"); setSearch(""); setGroupMode(false); }}><Text style={activeTab === "status" ? styles.activeTab : styles.tab}>◉  Updates</Text></Pressable>
-        <Pressable onPress={() => { setActiveTab("communities"); setSearch(""); setGroupMode(false); }}><Text style={activeTab === "communities" ? styles.activeTab : styles.tab}>▦  Communities</Text></Pressable>
-        <Pressable onPress={() => { setActiveTab("calls"); setSearch(""); setGroupMode(false); }}><Text style={activeTab === "calls" ? styles.activeTab : styles.tab}>◎  Calls</Text></Pressable>
+        <Pressable onPress={() => { setActiveTab("chats"); setSearch(""); }}><Text style={activeTab === "chats" ? styles.activeTab : styles.tab}>●  {translate(language, "chats")}</Text></Pressable>
+        <Pressable onPress={() => { setActiveTab("status"); setSearch(""); setGroupMode(false); }}><Text style={activeTab === "status" ? styles.activeTab : styles.tab}>◉  {translate(language, "updates")}</Text></Pressable>
+        <Pressable onPress={() => { setActiveTab("communities"); setSearch(""); setGroupMode(false); }}><Text style={activeTab === "communities" ? styles.activeTab : styles.tab}>▦  {translate(language, "communities")}</Text></Pressable>
+        <Pressable onPress={() => { setActiveTab("calls"); setSearch(""); setGroupMode(false); }}><Text style={activeTab === "calls" ? styles.activeTab : styles.tab}>◎  {translate(language, "calls")}</Text></Pressable>
       </View>
         <Modal visible={!!incomingCall} transparent animationType="fade" statusBarTranslucent onRequestClose={() => {}}>
           <View style={styles.incomingCallBackdrop}>
@@ -1040,6 +1081,14 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
 
 const styles = StyleSheet.create({
   flex: { flex: 1 }, safe: { flex: 1, backgroundColor: "#F7F8FC" },
+  languageBackdrop: { flex: 1, backgroundColor: "rgba(8, 18, 32, 0.55)", justifyContent: "flex-end" },
+  languageSheet: { maxHeight: "82%", backgroundColor: "#FFFFFF", borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 20, paddingTop: 20, paddingBottom: 28 },
+  languageHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingBottom: 12 },
+  languageTitle: { color: "#1D2A3B", fontSize: 19, fontWeight: "800" },
+  languageOption: { minHeight: 54, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: "#E6EAF0", flexDirection: "row", alignItems: "center", gap: 12 },
+  languageOptionText: { flex: 1, color: "#1D2A3B", fontSize: 16 },
+  languageOptionEnglish: { color: "#8993A4", fontSize: 12 },
+  languageSelected: { color: "#1D6B58", fontSize: 18, fontWeight: "800" },
   incomingCallBackdrop: { flex: 1, backgroundColor: "rgba(8, 18, 32, 0.94)", justifyContent: "center", alignItems: "center", padding: 26 },
   incomingCallCard: { width: "100%", maxWidth: 420, alignItems: "center", padding: 28, borderRadius: 28, backgroundColor: "#FFFFFF" },
   incomingCallAvatarLarge: { width: 104, height: 104, borderRadius: 36, backgroundColor: "#DDF3E6", alignItems: "center", justifyContent: "center", marginBottom: 24 },
