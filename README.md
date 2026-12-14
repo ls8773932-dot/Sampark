@@ -3,6 +3,8 @@
 Sampark is a cross-platform messaging app starter for Android and iOS, built with React Native, Expo, TypeScript, and Supabase.
 
 ## Implemented foundation
+
+Continuous integration runs `npm run check` on pushes and pull requests to `main`.
 - Expo app shell for Android and iOS
 - Email/password registration and sign-in UI
 - Supabase Auth client with persisted sessions
@@ -23,7 +25,7 @@ Sampark is a cross-platform messaging app starter for Android and iOS, built wit
 - Never put a Supabase service-role key in the mobile app or commit it to GitHub.
 - The mobile app may contain only the project's publishable/anon key; access is controlled by Row Level Security.
 - The included schema is an initial development baseline, not a production security certification.
-- End-to-end encryption, comprehensive media validation, abuse reporting, native VoIP push wake-up when the app is killed, and production-grade call lifecycle/timeout handling are not implemented yet.
+- End-to-end encryption, comprehensive media validation, abuse reporting, and production-grade simultaneous-call/lifecycle handling are not implemented yet. Native VoIP push delivery has code groundwork but still needs cloud credentials, signed native builds, and physical-device verification.
 - Do not use this starter for sensitive real-world conversations until the security model has been independently reviewed.
 
 ## Implemented messaging foundation
@@ -42,14 +44,14 @@ Sampark is a cross-platform messaging app starter for Android and iOS, built wit
 - Open the matching conversation when a user taps a push notification, including when the app is launched from a notification.
 
 ## Push notification deployment
-1. Replace `REPLACE_WITH_EAS_PROJECT_ID` in `app.json` with the project ID created by `eas init` (or set `EXPO_PUBLIC_EAS_PROJECT_ID`).
+1. Install EAS CLI with `npm install -g eas-cli`, sign in using `eas login`, and link this app once with `eas init`. Build profiles are defined in `eas.json`; EAS writes the real project ID into app config when linked.
 2. Run the updated `supabase/schema.sql` in the Supabase SQL Editor to create the `device_push_tokens` table.
 3. Deploy the Edge Function: `supabase functions deploy send-chat-notification --no-verify-jwt`.
 4. Set Edge Function secrets: `supabase secrets set SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... SAMPARK_WEBHOOK_SECRET=...`.
 5. In Supabase Dashboard, create a Database Webhook for `public.messages`, event `INSERT`, pointing to `/functions/v1/send-chat-notification` and send header `x-sampark-webhook-secret` with the same secret value.
 6. Create a development build; remote push notifications do not work in Expo Go on Android.
 
-## Native call push groundwork
+## Native call push implementation and device validation
 
 - Added `public.call_push_tokens` for separate iOS PushKit VoIP and Android FCM registration tokens. The table intentionally has no client write policies.
 - Added `register-call-push-token`, a JWT-verified Edge Function that associates a native token with the currently signed-in user. Deploy it with `supabase functions deploy register-call-push-token`.
@@ -62,14 +64,14 @@ Sampark is a cross-platform messaging app starter for Android and iOS, built wit
 ## Initial voice/video calling setup
 The app now includes LiveKit room UI, chat-level voice/video call actions, call invitation records, native CallKit/Android ConnectionService call UI through React Native CallKeep, incoming-call push payloads, and a Supabase Edge Function that issues short-lived room tokens only after validating the signed-in user, conversation membership, and active call invitation.
 
-1. Install native dependencies with `npm install`, then run `npx expo install --fix` and resolve any Expo compatibility warnings. CallKeep is pinned to `4.3.16` with Expo SDK 56 config plugin `14.0.0`.
+1. Install native dependencies with `npm install`. Run `npm run check` to validate TypeScript, native config-plugin syntax, and Expo prebuild configuration. CallKeep is pinned to `4.3.16` with Expo SDK 56 config plugin `14.0.0`.
 2. Run the latest `supabase/schema.sql` in Supabase SQL Editor. This adds the `call_invitations` table, restricted response RPCs, and Realtime publication.
 3. Add these Supabase Edge Function secrets (never put them in the app or GitHub): `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, and `SAMPARK_WEBHOOK_SECRET`. For iOS VoIP delivery also set `APNS_TEAM_ID`, `APNS_KEY_ID`, `APNS_AUTH_KEY_P8` (complete `.p8` private-key contents), `APNS_BUNDLE_ID` (`com.sampark.chat`), and `APNS_USE_SANDBOX` (`true` for development PushKit tokens; `false` for production). Keep the Apple key only in Supabase secrets.
 4. Deploy the call functions: `supabase functions deploy create-call-token`, `supabase functions deploy register-call-push-token`, and `supabase functions deploy send-call-notification --no-verify-jwt`.
 5. In Supabase Dashboard, create a Database Webhook for `public.call_invitations`, event `INSERT`, pointing to `/functions/v1/send-call-notification`, with header `x-sampark-webhook-secret` matching `SAMPARK_WEBHOOK_SECRET`.
 6. Configure a LiveKit Cloud project or self-hosted LiveKit server and use its `wss://` server URL for `LIVEKIT_URL`.
-7. Build and install a native development build. LiveKit WebRTC does not run in Expo Go.
-8. Generate and install a fresh native development build after the CallKeep, PushKit and FCM config changes: `npx expo prebuild --clean` followed by an EAS development build (or `npx expo run:android` / `npx expo run:ios`). Expo Go is not supported. On Android, complete the phone-account enable prompt. On iOS, use a signed physical iPhone with Push Notifications capability and matching APNs sandbox/production configuration. Native PushKit now reports valid incoming calls to CallKit before JavaScript starts; verify token registration, APNs delivery, answer/end events, and LiveKit joining on-device. The Android FCM service currently shows a full-screen incoming-call notification and resumes the app; full native Telecom handling from a terminated state still needs device validation.
+7. Link EAS once with `eas init`, then build and install a native development build with `eas build --profile development --platform all`. LiveKit WebRTC does not run in Expo Go.
+8. For a local native build, generate projects with `npx expo prebuild --clean` followed by `npx expo run:android` / `npx expo run:ios`. For cloud builds, use `eas build --profile development --platform all`. Expo Go is not supported. On Android, complete the phone-account enable prompt. On iOS, use a signed physical iPhone with Push Notifications capability and matching APNs sandbox/production configuration. Native PushKit now reports valid incoming calls to CallKit before JavaScript starts; verify token registration, APNs delivery, answer/end events, and LiveKit joining on-device. The Android FCM service currently shows a full-screen incoming-call notification and resumes the app; full native Telecom handling from a terminated state still needs device validation.
 
 The LiveKit API secret is used only by the Edge Function. Never expose it in Expo environment variables prefixed with `EXPO_PUBLIC_`.
 
@@ -81,6 +83,6 @@ The LiveKit API secret is used only by the Edge Function. Never expose it in Exp
 - Unanswered invitations expire after 45 seconds. The app rejects late acceptance, and a Supabase Cron job marks expired ringing records as missed every minute even when all phones are offline. Enable the `pg_cron` extension under Dashboard → Integrations → Cron before running `supabase/schema.sql` if it is not already enabled. The job is named `sampark-expire-stale-calls`; monitor its runs in the Cron dashboard.
 
 ## Next milestones
-1. Implement APNs VoIP provider delivery and validate the native PushKit/CallKit flow on a signed physical iPhone; add Android FCM background/headless call handling, simultaneous-call handling and call lifecycle cleanup. iOS native PushKit registration and immediate CallKit reporting groundwork is now in the config plugin; Android FCM server delivery is implemented in `send-call-notification` and requires the `FIREBASE_SERVICE_ACCOUNT_JSON` secret.
+1. Validate APNs VoIP and Android FCM delivery on signed physical devices; add Android terminated-state Telecom integration, simultaneous-call handling, and robust call lifecycle cleanup. The server delivery and native registration code are present but are not verified until credentials are configured and real-device tests pass.
 2. Attachment thumbnails for video and in-app document preview.
 3. Audited end-to-end encryption and Hindi/other Indian-language localization.
