@@ -877,6 +877,7 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
   if (callCredentials) {
     return <CallRoomScreen
       credentials={callCredentials}
+      language={language}
       systemMuted={systemCallMuted}
       onConnected={() => {
         if (!activeCallId) return;
