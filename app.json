@@ -50,7 +50,8 @@
       "@livekit/react-native-expo-plugin",
       "@config-plugins/react-native-webrtc",
       "@config-plugins/react-native-callkeep",
-      "./plugins/withCallKeepMicrophone"
+      "./plugins/withCallKeepMicrophone",
+      "./plugins/withSamparkFcmCallService"
     ],
     "extra": {
       "eas": {
