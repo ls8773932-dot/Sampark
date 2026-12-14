@@ -23,7 +23,7 @@ Sampark is a cross-platform messaging app starter for Android and iOS, built wit
 - Never put a Supabase service-role key in the mobile app or commit it to GitHub.
 - The mobile app may contain only the project's publishable/anon key; access is controlled by Row Level Security.
 - The included schema is an initial development baseline, not a production security certification.
-- End-to-end encryption, comprehensive media validation, abuse reporting, blocking, native full-screen call UI when the app is killed, and production-grade call lifecycle/timeout handling are not implemented yet.
+- End-to-end encryption, comprehensive media validation, abuse reporting, native VoIP push wake-up when the app is killed, and production-grade call lifecycle/timeout handling are not implemented yet.
 - Do not use this starter for sensitive real-world conversations until the security model has been independently reviewed.
 
 ## Implemented messaging foundation
@@ -50,16 +50,16 @@ Sampark is a cross-platform messaging app starter for Android and iOS, built wit
 6. Create a development build; remote push notifications do not work in Expo Go on Android.
 
 ## Initial voice/video calling setup
-The app now includes LiveKit room UI, chat-level voice/video call actions, call invitation records, full-screen in-app accept/decline screen while Sampark is open, incoming-call push payloads, and a Supabase Edge Function that issues short-lived room tokens only after validating the signed-in user, conversation membership, and active call invitation.
+The app now includes LiveKit room UI, chat-level voice/video call actions, call invitation records, native CallKit/Android ConnectionService call UI through React Native CallKeep, incoming-call push payloads, and a Supabase Edge Function that issues short-lived room tokens only after validating the signed-in user, conversation membership, and active call invitation.
 
-1. Install native dependencies with `npm install`, then run `npx expo install --fix` and resolve any Expo compatibility warnings.
+1. Install native dependencies with `npm install`, then run `npx expo install --fix` and resolve any Expo compatibility warnings. CallKeep is pinned to `4.3.16` with Expo SDK 56 config plugin `14.0.0`.
 2. Run the latest `supabase/schema.sql` in Supabase SQL Editor. This adds the `call_invitations` table, restricted response RPCs, and Realtime publication.
 3. Add these Supabase Edge Function secrets (never put them in the app or GitHub): `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, and `SAMPARK_WEBHOOK_SECRET`.
 4. Deploy both functions: `supabase functions deploy create-call-token` and `supabase functions deploy send-call-notification --no-verify-jwt`.
 5. In Supabase Dashboard, create a Database Webhook for `public.call_invitations`, event `INSERT`, pointing to `/functions/v1/send-call-notification`, with header `x-sampark-webhook-secret` matching `SAMPARK_WEBHOOK_SECRET`.
 6. Configure a LiveKit Cloud project or self-hosted LiveKit server and use its `wss://` server URL for `LIVEKIT_URL`.
 7. Build and install a native development build. LiveKit WebRTC does not run in Expo Go.
-8. Test with two signed-in accounts in the same conversation. Incoming calls show the full-screen in-app accept/decline screen while the app is open, and a push alert when push notifications are configured. Native lock-screen CallKit/Android ConnectionService UI is not included yet.
+8. Generate and install a fresh native development build after the CallKeep config change: `npx expo prebuild --clean` followed by an EAS development build (or `npx expo run:android` / `npx expo run:ios`). Expo Go is not supported. On Android, complete the phone-account enable prompt; incoming calls then use Android Telecom call UI. On iOS, test on a physical iPhone because the Simulator has no CallKit service. When the JS app is running or resumed from a push tap, incoming calls are handed to CallKit/ConnectionService and native answer/end actions join or end the LiveKit room. Native VoIP push / Android headless wake-up for calls arriving while the app is fully terminated is a separate step and is not included yet.
 
 The LiveKit API secret is used only by the Edge Function. Never expose it in Expo environment variables prefixed with `EXPO_PUBLIC_`.
 
