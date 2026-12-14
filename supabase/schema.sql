@@ -184,6 +184,10 @@ begin
       select 1 from public.conversation_members cm
       where cm.conversation_id = c.id and cm.user_id = target_user_id
     )
+    and (
+      select count(*) from public.conversation_members cm
+      where cm.conversation_id = c.id
+    ) = 2
   limit 1;
 
   if existing_conversation_id is not null then
