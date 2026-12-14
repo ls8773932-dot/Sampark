@@ -124,7 +124,7 @@ module.exports = function withSamparkFcmCallService(config) {
     const dependency = 'implementation "com.google.firebase:firebase-messaging:24.1.2"';
     if (!mod.modResults.contents.includes("firebase-messaging")) {
       mod.modResults.contents = mod.modResults.contents.replace(
-        /dependencies\\s*\\{/,
+       /dependencies\s*\{/ ,
         (match) => match + "\n    " + dependency
       );
     }
