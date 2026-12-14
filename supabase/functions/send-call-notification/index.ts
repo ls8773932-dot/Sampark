@@ -166,10 +166,13 @@ Deno.serve(async (req: Request) => {
         admin.from("device_push_tokens").select("id,expo_push_token").eq("user_id", invitation.recipient_id),
         admin.from("call_push_tokens").select("id,push_token").eq("user_id", invitation.recipient_id)
           .eq("platform", "android_fcm"),
+        admin.from("call_push_tokens").select("id,push_token").eq("user_id", invitation.recipient_id)
+          .eq("platform", "ios_voip"),
         admin.from("profiles").select("display_name").eq("id", invitation.caller_id).maybeSingle(),
       ]);
     if (devicesError) throw devicesError;
-    if (nativeError) throw nativeError;\n    if (iosError) throw iosError;
+    if (nativeError) throw nativeError;
+    if (iosError) throw iosError;
 
     const title = invitation.video ? "Incoming video call" : "Incoming voice call";
     const callerName = caller?.display_name?.trim() || "Someone";
@@ -285,6 +288,9 @@ Deno.serve(async (req: Request) => {
     return Response.json({
       expoSent,
       fcmSent,
+      apnsSent,
+      nativeApnsConfigured: apnsConfigured,
+      invalidApnsTokensRemoved: invalidApnsTokenIds.length,
       nativeFcmConfigured: Boolean(serviceAccountJson),
       invalidFcmTokensRemoved: invalidNativeTokenIds.length,
     });
