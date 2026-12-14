@@ -23,7 +23,7 @@ Sampark is a cross-platform messaging app starter for Android and iOS, built wit
 - Never put a Supabase service-role key in the mobile app or commit it to GitHub.
 - The mobile app may contain only the project's publishable/anon key; access is controlled by Row Level Security.
 - The included schema is an initial development baseline, not a production security certification.
-- End-to-end encryption, media upload validation, abuse reporting, blocking, rate limits, push notifications, and secure voice/video calling are not implemented yet.
+- End-to-end encryption, comprehensive media validation, abuse reporting, blocking, rate limits, and secure voice/video calling are not implemented yet.
 - Do not use this starter for sensitive real-world conversations until the security model has been independently reviewed.
 
 ## Implemented messaging foundation
@@ -44,12 +44,12 @@ Sampark is a cross-platform messaging app starter for Android and iOS, built wit
 1. Replace `REPLACE_WITH_EAS_PROJECT_ID` in `app.json` with the project ID created by `eas init` (or set `EXPO_PUBLIC_EAS_PROJECT_ID`).
 2. Run the updated `supabase/schema.sql` in the Supabase SQL Editor to create the `device_push_tokens` table.
 3. Deploy the Edge Function: `supabase functions deploy send-chat-notification --no-verify-jwt`.
-4. Set Edge Function secrets: `supabase secrets set SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... SAM­PARK_WEBHOOK_SECRET=...` (use the exact secret name `SAMPARK_WEBHOOK_SECRET`, without the visual line break).
+4. Set Edge Function secrets: `supabase secrets set SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... SAMPARK_WEBHOOK_SECRET=...`.
 5. In Supabase Dashboard, create a Database Webhook for `public.messages`, event `INSERT`, pointing to `/functions/v1/send-chat-notification` and send header `x-sampark-webhook-secret` with the same secret value.
 6. Create a development build; remote push notifications do not work in Expo Go on Android.
 
 ## Next milestones
-1. Push notifications.
+1. Notification tap-to-open chat navigation.
 2. Attachment thumbnails for video and in-app document preview.
 3. Audited end-to-end encryption and secure voice/video calling.
 4. Hindi and other Indian-language localization.
