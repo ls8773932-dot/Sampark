@@ -10,10 +10,15 @@ export default function StatusScreen({ userId, displayName }: { userId: string; 
   const [posting, setPosting] = useState(false);
 
   const refresh = useCallback(async () => {
-    const result = await loadStatuses();
-    if (result.error) Alert.alert("Could not load updates", result.error.message);
-    else setStatuses(result.data);
-    setLoading(false);
+    try {
+      const result = await loadStatuses();
+      if (result.error) Alert.alert("Could not load updates", result.error.message);
+      else setStatuses(result.data);
+    } catch (error) {
+      Alert.alert("Could not load updates", error instanceof Error ? error.message : "Please check your connection and try again.");
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
