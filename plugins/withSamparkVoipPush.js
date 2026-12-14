@@ -62,7 +62,7 @@ withCompletionHandler:(void (^)(void))completion {
 
   if (!uuid || !invitationId.length) {
     NSLog(@"[Sampark] Invalid VoIP call payload; cannot report a CallKit call.");
-    [RNVoipPushNotificationManager didReceiveIncomingPushWithPayload:payload forType:type.rawValue];
+    [RNVoipPushNotificationManager didReceiveIncomingPushWithPayload:payload forType:type];
     completion();
     return;
   }
@@ -80,7 +80,7 @@ withCompletionHandler:(void (^)(void))completion {
                             payload:data
               withCompletionHandler:completion];
 
-  [RNVoipPushNotificationManager didReceiveIncomingPushWithPayload:payload forType:type.rawValue];
+  [RNVoipPushNotificationManager didReceiveIncomingPushWithPayload:payload forType:type];
 }
 
 @end
