@@ -79,7 +79,7 @@ export default function App() {
 
   async function handleAuth() {
     if (!isSupabaseConfigured) {
-      Alert.alert("Setup required", "Add your Supabase URL and publishable/anon key to a local .env file, then restart Expo.");
+      Alert.alert(translate(authLanguage, "setupRequired"), "Add your Supabase URL and publishable/anon key to a local .env file, then restart Expo.");
       return;
     }
     const normalizedEmail = email.trim();
@@ -132,19 +132,19 @@ export default function App() {
             <View style={styles.logo}><Text style={styles.logoText}>S</Text></View>
             <Text style={styles.brand}>Sampark</Text>
             <Text style={styles.tagline}>Apno se jude rahiye</Text>
-            <Text style={styles.welcome}>{registerMode ? "Create your account" : "Welcome back"}</Text>
-            <Text style={styles.helper}>{registerMode ? "Start connecting with people who matter." : "Sign in to continue to your conversations."}</Text>
-            {registerMode ? <TextInput value={name} onChangeText={setName} placeholder="Your name" placeholderTextColor="#8993A4" style={styles.input} autoCapitalize="words" /> : null}
-            <TextInput value={email} onChangeText={setEmail} placeholder="Email address" placeholderTextColor="#8993A4" style={styles.input} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} />
-            <TextInput value={password} onChangeText={setPassword} placeholder="Password (at least 6 characters)" placeholderTextColor="#8993A4" style={styles.input} secureTextEntry />
+            <Text style={styles.welcome}>{registerMode ? translate(authLanguage, "createAccountTitle") : translate(authLanguage, "welcomeBack")}</Text>
+            <Text style={styles.helper}>{registerMode ? translate(authLanguage, "registerHelper") : translate(authLanguage, "loginHelper")}</Text>
+            {registerMode ? <TextInput value={name} onChangeText={setName} placeholder={translate(authLanguage, "yourName")} placeholderTextColor="#8993A4" style={styles.input} autoCapitalize="words" /> : null}
+            <TextInput value={email} onChangeText={setEmail} placeholder={translate(authLanguage, "emailAddress")} placeholderTextColor="#8993A4" style={styles.input} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} />
+            <TextInput value={password} onChangeText={setPassword} placeholder={translate(authLanguage, "passwordHint")} placeholderTextColor="#8993A4" style={styles.input} secureTextEntry />
             <Pressable disabled={busy} onPress={handleAuth} style={({ pressed }) => [styles.primary, pressed && styles.pressed, busy && styles.disabled]}>
-              {busy ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.primaryText}>{registerMode ? "Create account" : "Sign in"}</Text>}
+              {busy ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.primaryText}>{registerMode ? translate(authLanguage, "createAccountButton") : translate(authLanguage, "signInButton")}</Text>}
             </Pressable>
             <Pressable onPress={() => setRegisterMode(!registerMode)} style={styles.switchMode}>
-              <Text style={styles.switchText}>{registerMode ? "Already have an account? Sign in" : "New to Sampark? Create account"}</Text>
+              <Text style={styles.switchText}>{registerMode ? translate(authLanguage, "existingAccount") : translate(authLanguage, "newToSampark")}</Text>
             </Pressable>
-            {!isSupabaseConfigured ? <Text style={styles.setupHint}>Developer setup required: configure Supabase before authentication can work.</Text> : null}
-            <Text style={styles.footnote}>Your account details are sent to your configured Supabase project.</Text>
+            {!isSupabaseConfigured ? <Text style={styles.setupHint}>{translate(authLanguage, "setupHint")}</Text> : null}
+            <Text style={styles.footnote}>{translate(authLanguage, "accountFootnote")}</Text>
           </ScrollView>
         </KeyboardAvoidingView>
         <Modal visible={authLanguageModalVisible} transparent animationType="slide" onRequestClose={() => setAuthLanguageModalVisible(false)}>
