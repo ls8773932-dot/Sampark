@@ -955,9 +955,9 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
       </View>
       <View style={{ flex: 1 }}>
         {activeTab === "status" ? (
-          <StatusScreen userId={userId} displayName={displayName} />
+          <StatusScreen userId={userId} displayName={displayName} language={language} />
         ) : activeTab === "communities" ? (
-          <CommunitiesScreen userId={userId} />
+          <CommunitiesScreen userId={userId} language={language} />
         ) : activeTab === "chats" ? (
           <View style={{ flex: 1 }}>
             <View style={styles.search}>
