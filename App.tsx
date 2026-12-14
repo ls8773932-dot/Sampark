@@ -515,18 +515,43 @@ function ChatHome({ userId, displayName, onSignOut }: { userId: string; displayN
         const projectId = Constants.easConfig?.projectId ||
           Constants.expoConfig?.extra?.eas?.projectId ||
           process.env.EXPO_PUBLIC_EAS_PROJECT_ID;
-        if (!projectId || projectId === "REPLACE_WITH_EAS_PROJECT_ID") {
-          console.warn("Set the EAS project ID in app.json before registering push notifications.");
-          return;
+        if (projectId && projectId !== "REPLACE_WITH_EAS_PROJECT_ID") {
+          try {
+            const token = (await Notifications.getExpoPushTokenAsync({ projectId })).data;
+            if (active && token) {
+              const saved = await supabase.from("device_push_tokens").upsert({
+                user_id: userId,
+                expo_push_token: token,
+                platform: Platform.OS
+              }, { onConflict: "expo_push_token" });
+              if (saved.error) console.warn("Expo push token registration failed:", saved.error.message);
+            }
+          } catch (error) {
+            console.warn("Expo push token registration failed:", error);
+          }
+        } else {
+          console.warn("Set the EAS project ID in app.json to enable Expo push notifications.");
         }
-        const token = (await Notifications.getExpoPushTokenAsync({ projectId })).data;
-        if (!active || !token) return;
-        const saved = await supabase.from("device_push_tokens").upsert({
-          user_id: userId,
-          expo_push_token: token,
-          platform: Platform.OS
-        }, { onConflict: "expo_push_token" });
-        if (saved.error) console.warn("Push token registration failed:", saved.error.message);
+
+        // Android's native device token is an FCM token. Keep it separate from
+        // the Expo token because native call delivery uses FCM directly.
+        // iOS APNs alert tokens are deliberately NOT stored as PushKit VoIP tokens.
+        if (Platform.OS === "android" && active) {
+          try {
+            const nativeToken = await Notifications.getDevicePushTokenAsync();
+            if (!active || nativeToken.type !== "android" || !nativeToken.data) return;
+            const registered = await supabase.functions.invoke("register-call-push-token", {
+              body: { platform: "android_fcm", token: nativeToken.data }
+            });
+            if (registered.error) {
+              console.warn("Native Android call token registration failed:", registered.error.message);
+            } else if (registered.data?.error) {
+              console.warn("Native Android call token registration failed:", registered.data.error);
+            }
+          } catch (error) {
+            console.warn("Native Android FCM token unavailable; check Firebase native configuration:", error);
+          }
+        }
       } catch (error) {
         console.warn("Push notification setup failed:", error);
       }
